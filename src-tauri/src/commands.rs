@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 use tauri::{Emitter, State};
 use zip::ZipArchive;
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 /// Exe-Namen in Prioritätsreihenfolge (main.exe ist veraltet, whisper-cli bevorzugen)
 fn whisper_exec_names() -> Vec<&'static str> {
@@ -19,8 +22,11 @@ fn whisper_exec_names() -> Vec<&'static str> {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn find_whisper_in_path() -> Option<&'static str> {
     for name in &["whisper", "main"] {
-        let ok = std::process::Command::new(name)
-            .arg("--help")
+        let mut cmd = std::process::Command::new(name);
+        cmd.arg("--help");
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let ok = cmd
             .output()
             .ok()
             .map(|o| o.status.success())
@@ -111,10 +117,11 @@ pub async fn convert_audio_to_wav(source_path: String) -> Result<String, String>
 
     // Shell-Aufruf - benötigt shell:allow-execute mit ffmpeg
     // Da wir aus Rust aufrufen, nutzen wir std::process::Command
-    let output = std::process::Command::new("ffmpeg")
-        .args(&args)
-        .output()
-        .map_err(|e| format!("ffmpeg nicht gefunden oder Fehler: {}", e))?;
+    let mut cmd = std::process::Command::new("ffmpeg");
+    cmd.args(&args);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let output = cmd.output().map_err(|e| format!("ffmpeg nicht gefunden oder Fehler: {}", e))?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -738,6 +745,8 @@ pub async fn transcribe_audio_local(
     let model = model.ok_or("Kein ggml-Modell gefunden. Bitte ggml-*.bin herunterladen.")?;
 
     let mut cmd = std::process::Command::new(&exec);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     if let Some(ref wd) = work_dir {
         cmd.current_dir(wd);
     }
