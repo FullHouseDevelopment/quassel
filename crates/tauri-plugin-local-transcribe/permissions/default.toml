@@ -1,0 +1,13 @@
+[default]
+description = "Default permissions for the local-transcribe plugin"
+permissions = [
+  "allow-catalog",
+  "allow-hardware-profile",
+  "allow-recommend",
+  "allow-status",
+  "allow-install",
+  "allow-update-runtime",
+  "allow-transcribe",
+  "allow-check-runtime-updates",
+  "allow-manage",
+]

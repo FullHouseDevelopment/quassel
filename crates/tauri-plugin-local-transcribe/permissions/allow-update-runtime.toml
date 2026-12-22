@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-update-runtime"
+description = "Update engine binaries"
+commands.allow = ["update_runtime"]

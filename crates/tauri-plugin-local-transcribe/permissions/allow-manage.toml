@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-manage"
+description = "Legacy-compatible whisper manage actions"
+commands.allow = ["manage"]

@@ -8,7 +8,18 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+**/node_modules
 dist
+**/dist
+
+# Rust
+target/
+**/target/
+
+# Tauri updater private keys (public updater.pub is committed)
+**/.tauri/
+*.key
+!**/updater.pub.example
 dist-ssr
 *.local
 

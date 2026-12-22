@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-catalog"
+description = "Read the built-in transcription catalog"
+commands.allow = ["catalog"]

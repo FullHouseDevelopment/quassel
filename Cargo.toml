@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/local-transcribe-core",
+  "crates/tauri-plugin-local-transcribe",
+  "apps/quassel-desktop/src-tauri",
+]

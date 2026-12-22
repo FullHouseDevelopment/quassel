@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-transcribe"
+description = "Run local transcription"
+commands.allow = ["transcribe"]

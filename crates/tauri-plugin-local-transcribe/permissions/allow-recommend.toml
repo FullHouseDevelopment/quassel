@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-recommend"
+description = "Get catalog-based model recommendations"
+commands.allow = ["recommend"]

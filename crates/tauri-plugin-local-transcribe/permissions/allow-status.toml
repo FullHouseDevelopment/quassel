@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-status"
+description = "Query engine installation status"
+commands.allow = ["status"]

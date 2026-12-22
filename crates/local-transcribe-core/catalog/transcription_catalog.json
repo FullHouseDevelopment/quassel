@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "engines": [
+    {
+      "id": "whisper",
+      "name": "whisper.cpp",
+      "license": "MIT",
+      "homepage": "https://github.com/ggml-org/whisper.cpp"
+    },
+    {
+      "id": "sherpa",
+      "name": "Sherpa-ONNX",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/k2-fsa/sherpa-onnx"
+    }
+  ],
+  "models": [
+    {
+      "id": "ggml-tiny.bin",
+      "engine_id": "whisper",
+      "display_name": "Whisper tiny",
+      "size_mb": 77,
+      "languages": ["multilingual"],
+      "quality_tier": 1,
+      "speed_tier": 5,
+      "min_ram_gb": 4,
+      "recommended_ram_gb": 6,
+      "tags": ["low_resource"]
+    },
+    {
+      "id": "ggml-base.bin",
+      "engine_id": "whisper",
+      "display_name": "Whisper base",
+      "size_mb": 148,
+      "languages": ["multilingual"],
+      "quality_tier": 2,
+      "speed_tier": 4,
+      "min_ram_gb": 6,
+      "recommended_ram_gb": 8,
+      "tags": ["general"]
+    },
+    {
+      "id": "ggml-small.bin",
+      "engine_id": "whisper",
+      "display_name": "Whisper small",
+      "size_mb": 488,
+      "languages": ["multilingual"],
+      "quality_tier": 3,
+      "speed_tier": 3,
+      "min_ram_gb": 8,
+      "recommended_ram_gb": 12,
+      "tags": ["general"]
+    },
+    {
+      "id": "ggml-medium.bin",
+      "engine_id": "whisper",
+      "display_name": "Whisper medium",
+      "size_mb": 1536,
+      "languages": ["multilingual"],
+      "quality_tier": 4,
+      "speed_tier": 2,
+      "min_ram_gb": 12,
+      "recommended_ram_gb": 16,
+      "tags": ["general"]
+    },
+    {
+      "id": "parakeet-tdt-0.6b-en-int8",
+      "engine_id": "sherpa",
+      "display_name": "Parakeet-TDT 0.6B (EN, int8)",
+      "size_mb": 650,
+      "languages": ["en"],
+      "quality_tier": 4,
+      "speed_tier": 4,
+      "min_ram_gb": 8,
+      "recommended_ram_gb": 12,
+      "tags": ["en", "fast"]
+    }
+  ]
+}

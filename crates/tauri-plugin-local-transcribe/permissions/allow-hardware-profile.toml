@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-hardware-profile"
+description = "Detect local hardware profile"
+commands.allow = ["hardware_profile"]

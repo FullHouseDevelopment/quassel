@@ -1,0 +1,16 @@
+# Release / In-App-Updates (Quassel-App, nicht whisper.cpp)
+#
+# 1. Schlüssel erzeugen (Passwort wählen, .key sicher aufbewahren):
+#    npm run tauri signer generate -w src-tauri/.tauri/quassel.key
+#
+# 2. Öffentlichen Schlüssel ins Repo:
+#    - Inhalt von quassel.key.pub nach src-tauri/updater.pub kopieren
+#    - Denselben Inhalt in tauri.conf unter plugins.updater.pubkey eintragen
+#
+# 3. CI/Release-Build:
+#    - TAURI_SIGNING_PRIVATE_KEY (Pfad oder Inhalt der .key)
+#    - bundle.createUpdaterArtifacts: true (bereits aktiv)
+#    - latest.json + signierte Artefakte als GitLab-Release-Assets hochladen
+#      (Endpoint: .../releases/permalink/latest/downloads/latest.json)
+#
+# Ohne updater.pub: Update-Prüfung über GitLab-API + Download im Browser funktioniert trotzdem.

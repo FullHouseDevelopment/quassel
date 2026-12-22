@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-install"
+description = "Download runtime and model for an engine"
+commands.allow = ["install"]

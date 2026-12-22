@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/logo.png" type="image/png" />
+    <title>Quassel</title>
+  </head>
+  <body>
+    <div id="setup-overlay" class="setup-overlay hidden" aria-modal="true" role="dialog">
+      <div class="setup-card">
+        <img src="/logo.png" alt="" class="setup-logo" width="48" height="48" />
+        <h2 data-i18n="setupTitle">Willkommen bei Quassel</h2>
+        <p class="setup-lead" data-i18n="setupLead">Kurz einrichten – danach kannst du sofort transkribieren.</p>
+        <label data-i18n="transcription">Transkription</label>
+        <select id="setup-transcription-mode">
+          <option value="local" data-i18n-opt="local" selected>Lokal (whisper.cpp)</option>
+          <option value="api" data-i18n-opt="apiRemote">Remote-API (Server)</option>
+        </select>
+        <div id="setup-whisper-block">
+          <label data-i18n="whisperModelLabel">Whisper-Modell</label>
+          <select id="setup-whisper-model">
+            <option value="ggml-tiny.bin">tiny (~77 MB)</option>
+            <option value="ggml-base.bin" selected>base (~148 MB)</option>
+            <option value="ggml-small.bin">small (~488 MB)</option>
+            <option value="ggml-medium.bin">medium (~1.5 GB)</option>
+            <option value="ggml-large-v3-turbo.bin">large-v3-turbo (~1.6 GB)</option>
+            <option value="ggml-large-v3.bin">large-v3 (~3.1 GB)</option>
+          </select>
+          <p id="setup-status" class="setup-status"></p>
+          <div id="setup-download-progress" class="download-progress hidden">
+            <div class="download-progress-bar"><div id="setup-progress-fill" class="progress-fill"></div></div>
+            <span id="setup-progress-text" class="download-progress-text"></span>
+          </div>
+        </div>
+        <div id="setup-api-block" class="hidden">
+          <label data-i18n="apiServerLabel">Transkriptions-Server (API Base)</label>
+          <input id="setup-api-base" type="text" placeholder="http://127.0.0.1:8000" />
+        </div>
+        <div class="setup-actions">
+          <button id="setup-continue-btn" type="button" class="setup-primary" data-i18n="setupContinue">Weiter</button>
+        </div>
+      </div>
+    </div>
+    <div id="app">
+      <header>
+        <img src="/logo.png" alt="Quassel" class="logo" width="40" height="40" />
+        <h1>Quassel</h1>
+        <label class="toggle-row header-toggle">
+          <input id="direct-insert" type="checkbox" />
+          <span data-i18n="directInsert">Direkt einfügen</span>
+        </label>
+        <button id="theme-btn" type="button" title="Theme wechseln (Hell/Dunkel)" aria-label="Theme wechseln">☀️</button>
+        <button id="settings-btn" type="button" data-i18n="settings">Einstellungen</button>
+      </header>
+
+      <main>
+        <div class="actions">
+          <button id="record-btn" type="button" data-i18n="record">Aufnahme</button>
+          <button id="file-btn" type="button" data-i18n="fileTranscribe">Datei transkribieren</button>
+        </div>
+        <p id="status" class="status">Bereit</p>
+        <div class="result-box">
+          <p id="result" class="result empty">(Leer)</p>
+        </div>
+        <button id="inject-btn" type="button" disabled data-i18n="injectText">Text einfügen</button>
+      </main>
+
+      <aside id="settings-panel" class="hidden">
+        <div class="settings-panel-header">
+          <h2 data-i18n="settingsTitle">Einstellungen</h2>
+          <button id="settings-close" type="button" title="Schließen" aria-label="Schließen">×</button>
+        </div>
+        <label data-i18n="appLanguage">App-Sprache</label>
+        <select id="locale-select">
+          <option value="de">Deutsch</option>
+          <option value="en">English</option>
+        </select>
+        <div id="updates-section" class="updates-section">
+          <h3 class="updates-heading" data-i18n="updatesTitle">Updates</h3>
+          <p id="app-update-line" class="update-line"></p>
+          <p id="whisper-update-line" class="update-line"></p>
+          <div class="update-actions">
+            <button id="check-updates-btn" type="button" class="download-btn" data-i18n="updatesCheckBtn">Updates prüfen</button>
+            <button id="install-app-update-btn" type="button" class="download-btn hidden" data-i18n="updateAppInstallBtn">App aktualisieren</button>
+            <button id="install-whisper-update-btn" type="button" class="download-btn hidden" data-i18n="whisperUpdateBtn">Whisper aktualisieren</button>
+          </div>
+        </div>
+        <label data-i18n="design">Design</label>
+        <select id="theme-select">
+          <option value="" data-i18n-opt="themeSystem">System (automatisch)</option>
+          <option value="light" data-i18n-opt="themeLight">Hell</option>
+          <option value="dark" data-i18n-opt="themeDark">Dunkel</option>
+        </select>
+        <label data-i18n="transcription">Transkription</label>
+        <select id="transcription-mode">
+          <option value="api" data-i18n-opt="apiRemote">Remote-API (Server)</option>
+          <option value="local" data-i18n-opt="local">Lokal (whisper.cpp)</option>
+        </select>
+        <div id="api-settings" class="transcription-mode-panel">
+          <label data-i18n="apiServerLabel">Transkriptions-Server (API Base)</label>
+          <input id="api-base" type="text" placeholder="http://127.0.0.1:8000" />
+        </div>
+        <div id="whisper-settings" class="transcription-mode-panel hidden">
+          <label class="label-with-help">
+            <span data-i18n="whisperModelLabel">Whisper-Modell</span>
+            <span class="help-icon" title="Modell-Vergleich">ⓘ</span>
+            <span class="help-tooltip">
+              <table class="model-compare-table">
+                <thead>
+                  <tr><th>Modell</th><th>Speed</th><th>Qualität</th><th>Größe</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>tiny</td><td>⚡⚡⚡</td><td>★</td><td>~77 MB</td></tr>
+                  <tr><td>base</td><td>⚡⚡</td><td>★★</td><td>~148 MB</td></tr>
+                  <tr><td>small</td><td>⚡</td><td>★★★</td><td>~488 MB</td></tr>
+                  <tr><td>medium</td><td>◐</td><td>★★★★</td><td>~1.5 GB</td></tr>
+                  <tr><td>large-v3-turbo</td><td>◐</td><td>★★★★</td><td>~1.6 GB</td></tr>
+                  <tr><td>large-v3</td><td>○</td><td>★★★★★</td><td>~3.1 GB</td></tr>
+                </tbody>
+              </table>
+              <span class="tooltip-arrow"></span>
+            </span>
+          </label>
+          <select id="whisper-install-model">
+            <option value="ggml-tiny.bin">tiny (~77 MB)</option>
+            <option value="ggml-base.bin" selected>base (~148 MB)</option>
+            <option value="ggml-small.bin">small (~488 MB)</option>
+            <option value="ggml-medium.bin">medium (~1.5 GB)</option>
+            <option value="ggml-large-v3-turbo.bin">large-v3-turbo (~1.6 GB)</option>
+            <option value="ggml-large-v3.bin">large-v3 (~3.1 GB)</option>
+          </select>
+          <p id="whisper-status" class="whisper-status"></p>
+          <div id="whisper-download-progress" class="download-progress hidden">
+            <div class="download-progress-bar"><div id="whisper-progress-fill" class="progress-fill"></div></div>
+            <span id="whisper-progress-text" class="download-progress-text"></span>
+          </div>
+          <div class="whisper-actions">
+            <button id="whisper-install-btn" type="button" class="download-btn" data-i18n="whisperInstallBtn">Installieren</button>
+            <button id="whisper-uninstall-btn" type="button" class="download-btn" data-i18n="whisperUninstallBtn">Deinstallieren</button>
+          </div>
+        </div>
+        <label data-i18n="callbackUrl">Callback-URL (optional)</label>
+        <input id="callback-url" type="text" placeholder="z.B. http://localhost:9999/receive" />
+        <label data-i18n="language">Transkriptionssprache</label>
+        <select id="language">
+          <option value="">Auto</option>
+          <option value="auto:de,en">Auto (DE/EN eingrenzen)</option>
+          <option value="de">Deutsch</option>
+          <option value="en">Englisch</option>
+          <option value="zh">Chinesisch</option>
+          <option value="es">Spanisch</option>
+          <option value="hi">Hindi</option>
+          <option value="ar">Arabisch</option>
+          <option value="pt">Portugiesisch</option>
+          <option value="ru">Russisch</option>
+          <option value="ja">Japanisch</option>
+          <option value="fr">Französisch</option>
+          <option value="bn">Bengalisch</option>
+          <option value="ko">Koreanisch</option>
+          <option value="vi">Vietnamesisch</option>
+          <option value="tr">Türkisch</option>
+          <option value="id">Indonesisch</option>
+          <option value="th">Thai</option>
+          <option value="it">Italienisch</option>
+          <option value="nl">Niederländisch</option>
+          <option value="pl">Polnisch</option>
+        </select>
+        <label data-i18n="recordingMode">Aufnahme-Modus</label>
+        <select id="recording-mode">
+          <option value="toggle" data-i18n-opt="toggleMode">Toggle (drücken = Start/Stop)</option>
+          <option value="push_to_talk" data-i18n-opt="pushToTalk">Push-to-Talk (halten = Aufnahme)</option>
+          <option value="continuous" data-i18n-opt="continuous">Continuous (Segmente anhängen, ~8s)</option>
+        </select>
+        <label data-i18n="hotkey">Hotkey</label>
+        <div class="hotkey-row">
+          <input id="hotkey-mod" type="text" readonly data-i18n-placeholder="hotkeyModPlaceholder" placeholder="Alt" data-recording="false" />
+          <span class="hotkey-plus">+</span>
+          <input id="hotkey-key" type="text" readonly data-i18n-placeholder="hotkeyKeyPlaceholder" placeholder="1" data-recording="false" />
+        </div>
+        <button id="settings-save" type="button" data-i18n="save">Speichern</button>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,20 @@
+[package]
+name = "local-transcribe-core"
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+description = "Local speech-to-text engines, catalog, and hardware recommendations"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread"] }
+reqwest = { version = "0.12", features = ["json", "stream"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+zip = "2.2"
+log = "0.4"
+sysinfo = "0.33"
+async-trait = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Threading"] }

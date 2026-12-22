@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-check-runtime-updates"
+description = "Check for engine runtime updates"
+commands.allow = ["check_runtime_updates"]
