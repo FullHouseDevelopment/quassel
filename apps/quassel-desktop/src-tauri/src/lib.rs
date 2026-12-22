@@ -28,6 +28,18 @@ fn single_instance_plugin<R: tauri::Runtime>(
 use output_server::{create_state, run_server};
 use tauri::Manager;
 
+/// Gleiches Icon wie in der EXE-Ressource (`icon.ico` via tauri-build) — Titelleiste/Taskleiste.
+#[cfg(windows)]
+fn apply_quassel_window_icon(app: &tauri::App) {
+  use tauri::image::Image;
+  let Ok(icon) = Image::from_app_icon_resource(32) else {
+    return;
+  };
+  if let Some(win) = app.get_webview_window("main") {
+    let _ = win.set_icon(icon);
+  }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   let last_result = create_state();
@@ -74,6 +86,9 @@ pub fn run() {
       tauri::async_runtime::spawn(async move {
         run_server(9876, last_result_clone).await;
       });
+
+      #[cfg(windows)]
+      apply_quassel_window_icon(app);
 
       Ok(())
     })

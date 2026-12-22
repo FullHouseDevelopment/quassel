@@ -6,6 +6,8 @@ fn main() {
   println!("cargo:rustc-check-cfg=cfg(has_updater_pubkey)");
   println!("cargo:rerun-if-changed=updater.pub");
   println!("cargo:rerun-if-changed=tauri.conf.json");
+  println!("cargo:rerun-if-changed=icons/icon.ico");
+  println!("cargo:rerun-if-changed=icons/128x128.png");
 
   let pub_path = std::path::Path::new("updater.pub");
   if pub_path.exists() {

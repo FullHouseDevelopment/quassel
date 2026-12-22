@@ -65,6 +65,12 @@ if not defined NODE_OPTIONS (
 )
 
 echo [0b] Kurz-Check ^(Build + cargo check^) — optional bei Problemen: scripts\verify-dev.bat
+echo [Icons] Aus logo.png ^(falls noch Tauri-Platzhalter sichtbar^) ...
+call npm run tauri icon -w quassel-desktop -- "%CD%\logo.png"
+if errorlevel 1 (
+  echo [WARNUNG] tauri icon fehlgeschlagen — weiter mit vorhandenen icons/
+)
+
 echo [1/3] npm install ^(Workspaces + esbuild fuer Vite 8^) ...
 call npm install
 if errorlevel 1 (
