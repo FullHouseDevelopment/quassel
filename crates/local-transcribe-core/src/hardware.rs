@@ -12,8 +12,8 @@ pub struct HardwareProfile {
 
 impl HardwareProfile {
     pub fn detect() -> Self {
-        let mut sys = System::new();
-        sys.refresh_memory();
+        let mut sys = System::new_all();
+        sys.refresh_all();
         let ram_gb = (sys.total_memory() / (1024 * 1024 * 1024)).max(1) as u32;
         let cpu_logical = sys.cpus().len().max(1);
         let os = std::env::consts::OS.to_string();

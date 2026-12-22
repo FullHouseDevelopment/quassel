@@ -11,6 +11,7 @@ import {
   installWhisperBinaries
 } from './updates'
 import { invoke } from '@tauri-apps/api/core'
+import { getVersion } from '@tauri-apps/api/app'
 import { listen } from '@tauri-apps/api/event'
 import {
   lt,
@@ -19,9 +20,19 @@ import {
   modelIdFromSelectValue,
   transcribeWithLocal,
   localSelectionFromConfig,
+  displayModelName,
+  normalizeLocalModelId,
   type LocalSelection
 } from './local-engine'
-import { applyRecommendedOption, populateModelSelect } from 'local-transcribe/ui'
+import type { Catalog, Recommendations } from 'local-transcribe'
+import {
+  applyRecommendedOption,
+  applyConfigToModelSelect,
+  populateModelSelect,
+  renderModelCompareTable,
+  renderSystemCheck,
+  type SystemCheckLabels
+} from 'local-transcribe/ui'
 import { open } from '@tauri-apps/plugin-dialog'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { register, unregister } from '@tauri-apps/plugin-global-shortcut'
@@ -77,11 +88,13 @@ async function loadConfig(): Promise<Config> {
   const local = await migrateLocalConfig(merged)
   merged.local_engine_id = local.local_engine_id
   merged.local_model_id = local.local_model_id
-  if (local.local_engine_id === 'whisper' && merged.local_model_id) {
-    merged.whisper_model = merged.local_model_id.replace(/\.bin$/, '')
-  }
-  if (!merged.setup_complete && (merged.whisper_path || merged.transcription_mode === 'api')) {
-    merged.setup_complete = true
+  merged.whisper_model = displayModelName(merged.local_engine_id, merged.local_model_id)
+  const rawModel = cfg.local_model_id
+  if (rawModel && merged.local_model_id !== rawModel) {
+    void saveConfig({
+      local_model_id: merged.local_model_id,
+      whisper_model: merged.whisper_model
+    })
   }
   return merged
 }
@@ -89,6 +102,7 @@ async function loadConfig(): Promise<Config> {
 async function saveConfig(cfg: Partial<Config>) {
   if (!store) return
   for (const [k, v] of Object.entries(cfg)) {
+    if (v === undefined) continue
     await store.set(k, v)
   }
   await store.save()
@@ -127,6 +141,16 @@ function getLocale(): Locale {
   return (config.locale === 'en' ? 'en' : 'de') as Locale
 }
 
+let hotkeyDetectActive = false
+let hotkeyDetectSnapshot = ''
+
+function applyHotkeyDetectButtonLabel() {
+  const locale = getLocale()
+  hotkeyDetectBtn.textContent = hotkeyDetectActive
+    ? t(locale, 'hotkeyDetectStop')
+    : t(locale, 'hotkeyDetectStart')
+}
+
 function applyLocale(locale: Locale) {
   document.documentElement.lang = locale === 'en' ? 'en' : 'de'
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
@@ -154,12 +178,37 @@ function applyLocale(locale: Locale) {
     resultEl.textContent = t(locale, 'resultEmpty')
   }
   updateWhisperButtons()
+  applyHotkeyDetectButtonLabel()
 }
 let isRecording = false
+let stopRecordingInFlight = false
 let currentHotkey: string | null = null
 let continuousIntervalId: ReturnType<typeof setInterval> | null = null
 let continuousSegmentBusy = false
 const CONTINUOUS_SEGMENT_SECONDS = 8
+const STOP_RECORDING_TIMEOUT_MS = 20_000
+
+async function waitForContinuousSegmentIdle(maxMs = 30_000): Promise<void> {
+  const deadline = Date.now() + maxMs
+  while (continuousSegmentBusy && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}
+
+async function stopRecordingSafe(): Promise<string | null> {
+  const path = await Promise.race([
+    stopRecording(),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Stoppen hat zu lange gedauert (Mikrofon-Plugin)')), STOP_RECORDING_TIMEOUT_MS)
+    )
+  ])
+  return path || null
+}
+
+function resetRecordButton(): void {
+  recordBtn.classList.remove('recording')
+  recordBtn.textContent = t(getLocale(), 'record')
+}
 
 const statusEl = document.getElementById('status')!
 const resultEl = document.getElementById('result')!
@@ -174,6 +223,9 @@ const callbackInput = document.getElementById('callback-url') as HTMLInputElemen
 const languageInput = document.getElementById('language') as HTMLSelectElement
 const hotkeyModInput = document.getElementById('hotkey-mod') as HTMLInputElement
 const hotkeyKeyInput = document.getElementById('hotkey-key') as HTMLInputElement
+const hotkeyBlockEl = document.getElementById('hotkey-block')!
+const hotkeyDetectBtn = document.getElementById('hotkey-detect-btn') as HTMLButtonElement
+const hotkeyDetectHintEl = document.getElementById('hotkey-detect-hint')!
 const recordingModeSelect = document.getElementById('recording-mode') as HTMLSelectElement
 const directInsertCheckbox = document.getElementById('direct-insert') as HTMLInputElement
 const themeBtn = document.getElementById('theme-btn')!
@@ -206,6 +258,69 @@ const setupApiBaseInput = document.getElementById('setup-api-base') as HTMLInput
 const setupDownloadProgressEl = document.getElementById('setup-download-progress')!
 const setupProgressFillEl = document.getElementById('setup-progress-fill') as HTMLElement
 const setupProgressTextEl = document.getElementById('setup-progress-text')!
+const setupSystemCheckEl = document.getElementById('setup-system-check')!
+const settingsSystemCheckEl = document.getElementById('settings-system-check')!
+const modelCompareTbody = document.getElementById('model-compare-tbody') as HTMLTableSectionElement | null
+
+let catalogData: Catalog | null = null
+let recommendData: Recommendations | null = null
+
+function systemCheckLabels(): SystemCheckLabels {
+  const locale = getLocale()
+  return {
+    title: t(locale, 'systemCheckTitle'),
+    ram: t(locale, 'systemCheckRam'),
+    cpu: t(locale, 'systemCheckCpu'),
+    os: t(locale, 'systemCheckOs'),
+    ffmpegOk: t(locale, 'systemCheckFfmpegOk'),
+    ffmpegMissing: t(locale, 'systemCheckFfmpegMissing'),
+    ffmpegUnknown: t(locale, 'systemCheckFfmpegUnknown'),
+    recommended: t(locale, 'systemCheckRecommended'),
+    hintLowRam: t(locale, 'systemCheckLowRam')
+  }
+}
+
+async function refreshSystemCheck(target: HTMLElement) {
+  try {
+    const profile = await lt.hardwareProfile()
+    const rec = recommendData ?? (await lt.recommend())
+    recommendData = rec
+    let ffmpegOk: boolean | null = null
+    try {
+      const ff = await lt.ffmpegStatus()
+      ffmpegOk = !!ff.installed
+    } catch {
+      ffmpegOk = null
+    }
+    const label =
+      rec.primary.display_name ||
+      `${rec.primary.engine_id} / ${rec.primary.model_id}`
+    renderSystemCheck(target, profile, rec.primary, label, ffmpegOk, systemCheckLabels())
+  } catch (e) {
+    target.textContent = String(e)
+  }
+}
+
+async function loadCatalogUi() {
+  catalogData = await lt.catalog()
+  recommendData = await lt.recommend()
+  populateModelSelect(setupWhisperModel, catalogData)
+  populateModelSelect(whisperInstallModelSelect, catalogData)
+  applyRecommendedOption(setupWhisperModel, recommendData.primary)
+  if (modelCompareTbody) {
+    renderModelCompareTable(modelCompareTbody, catalogData)
+  }
+  applyConfigToModelSelect(
+    whisperInstallModelSelect,
+    config.local_engine_id || 'whisper',
+    config.local_model_id || 'ggml-base.bin'
+  )
+  applyConfigToModelSelect(
+    setupWhisperModel,
+    config.local_engine_id || 'whisper',
+    config.local_model_id || 'ggml-base.bin'
+  )
+}
 
 function setStatus(msg: string, isError = false) {
   statusEl.textContent = msg
@@ -216,6 +331,12 @@ function setResult(text: string) {
   resultEl.textContent = text || t(getLocale(), 'resultEmpty')
   resultEl.classList.toggle('empty', !text)
   injectBtn.disabled = !text
+}
+
+function resultHasTranscript(): boolean {
+  const empty = t(getLocale(), 'resultEmpty')
+  const cur = (resultEl.textContent ?? '').trim()
+  return cur.length > 0 && cur !== empty && cur !== '(Leer)' && cur !== '(Empty)'
 }
 
 async function ensureWhisperReady(): Promise<boolean> {
@@ -242,9 +363,11 @@ async function syncWhisperPath(): Promise<void> {
       localSelection.whisper_path = result.path
     }
     if (typeof result.model === 'string') {
-      const m = result.model.replace(/\.bin$/, '')
-      config.whisper_model = m
-      config.local_model_id = result.model.includes('.bin') ? result.model : `${result.model}.bin`
+      config.local_model_id = normalizeLocalModelId(
+        config.local_engine_id || 'whisper',
+        result.model
+      )
+      config.whisper_model = displayModelName(config.local_engine_id, config.local_model_id)
       localSelection.local_model_id = config.local_model_id
     }
     if (whisperInstalled) {
@@ -341,14 +464,14 @@ async function doTranscribe(
       zeichen: text.length,
       vorschau: text.length ? text.slice(0, 120) : ''
     })
-    const existing = resultEl.textContent && resultEl.textContent !== '(Leer)' ? resultEl.textContent : ''
+    const existing = resultHasTranscript() ? (resultEl.textContent ?? '').trim() : ''
     const combined = append && existing ? `${existing} ${text}`.trim() : text
     setResult(combined)
     setStatus(append ? 'Segment fertig' : 'Fertig')
     if (config.direct_insert && text) {
       try {
         await writeText(text)
-        await invoke('inject_text', { text })
+        await invoke('inject_text', { text: text })
         setStatus(append ? 'Segment eingefügt' : 'Eingefügt')
       } catch (e) {
         setStatus(`Einfügen fehlgeschlagen: ${e}`, true)
@@ -371,10 +494,19 @@ async function doTranscribe(
   }
 }
 
+async function captureInjectTargetForRecording(): Promise<void> {
+  if (!config.direct_insert) return
+  try {
+    await invoke('capture_inject_target')
+  } catch {
+    /* ignore */
+  }
+}
+
 async function handleStartRecording() {
   if (isRecording) return
   try {
-    await invoke('capture_inject_target')
+    await captureInjectTargetForRecording()
     await startRecording()
     isRecording = true
     recordBtn.classList.add('recording')
@@ -384,10 +516,10 @@ async function handleStartRecording() {
       setResult('')
       setStatus('Continuous: Aufnahme läuft...')
       continuousIntervalId = setInterval(async () => {
-        if (!isRecording || continuousSegmentBusy) return
+        if (!isRecording || continuousSegmentBusy || stopRecordingInFlight) return
         continuousSegmentBusy = true
         try {
-          const path = await stopRecording()
+          const path = await stopRecordingSafe()
           if (path) await doTranscribe(path, true, true)
           if (!isRecording) return
           await startRecording()
@@ -396,8 +528,7 @@ async function handleStartRecording() {
           if (continuousIntervalId) clearInterval(continuousIntervalId)
           continuousIntervalId = null
           isRecording = false
-          recordBtn.classList.remove('recording')
-          recordBtn.textContent = t(getLocale(), 'record')
+          resetRecordButton()
           setStatus(String(e), true)
         } finally {
           continuousSegmentBusy = false
@@ -412,30 +543,34 @@ async function handleStartRecording() {
 }
 
 async function handleStopRecording() {
-  if (!isRecording) return
+  if (!isRecording || stopRecordingInFlight) return
+  stopRecordingInFlight = true
   isRecording = false
   if (continuousIntervalId) {
     clearInterval(continuousIntervalId)
     continuousIntervalId = null
   }
+  resetRecordButton()
   setStatus('Stoppe...')
   try {
-    const path = await stopRecording()
+    await waitForContinuousSegmentIdle()
+    const path = await stopRecordingSafe()
     if (path) {
-      const mode = config.recording_mode || 'toggle'
-      await doTranscribe(path, mode === 'continuous', true)
+      await doTranscribe(path, true, true)
     } else {
       setStatus('Keine Aufnahme', true)
     }
   } catch (e) {
-    if (config.recording_mode === 'continuous' && String(e).includes('No recording')) {
-      setStatus('Fertig')
+    const msg = String(e)
+    if (config.recording_mode === 'continuous' && msg.includes('No recording')) {
+      setStatus(t(getLocale(), 'ready'))
     } else {
-      setStatus(String(e), true)
+      setStatus(msg, true)
     }
+  } finally {
+    stopRecordingInFlight = false
+    resetRecordButton()
   }
-  recordBtn.classList.remove('recording')
-  recordBtn.textContent = t(getLocale(), 'record')
 }
 
 recordBtn.addEventListener('click', async () => {
@@ -467,7 +602,8 @@ function updateTranscriptionModeUI() {
   } else {
     apiSettingsPanel.classList.add('hidden')
     whisperSettingsPanel.classList.remove('hidden')
-    refreshWhisperStatus()
+    void refreshSystemCheck(settingsSystemCheckEl)
+    void refreshWhisperStatus()
   }
 }
 
@@ -526,40 +662,68 @@ function hideDownloadProgress(target: 'settings' | 'setup' | 'both' = 'both') {
 
 let whisperInstalled = false
 
+function engineDisplayName(locale: Locale, engineId: string): string {
+  if (engineId === 'sherpa') return t(locale, 'engineNameSherpa')
+  return t(locale, 'engineNameWhisper')
+}
+
 function updateWhisperButtons() {
   const locale = getLocale()
   whisperInstallBtn.textContent = whisperInstalled
     ? t(locale, 'whisperChangeBtn')
     : t(locale, 'whisperInstallBtn')
   whisperUninstallBtn.disabled = !whisperInstalled
+  whisperInstallBtn.classList.toggle('download-btn--primary', !whisperInstalled)
 }
 
 async function refreshWhisperStatus() {
   try {
     syncLocalSelectionFromConfig()
-    const result = (await manageLocal('status', localSelection)) as {
+    const { engineId: previewEngineId } = modelIdFromSelectValue(whisperInstallModelSelect.value)
+    const statusSelection: LocalSelection = {
+      ...localSelection,
+      local_engine_id: config.local_engine_id || previewEngineId
+    }
+    const engineLabel = engineDisplayName(getLocale(), statusSelection.local_engine_id)
+    const result = (await manageLocal('status', statusSelection)) as {
       installed?: boolean
       path?: string
       model?: string
-      status?: { found?: boolean; models?: string[] }
+      status?: { found?: boolean; execFound?: boolean; models?: string[]; error?: string }
     }
 
     whisperInstalled = !!result.installed
+    const modelFile = result.model ?? result.status?.models?.[0] ?? ''
+    if (result.path) config.whisper_path = result.path
+
     if (whisperInstalled && result.path) {
-      config.whisper_path = result.path
-      const modelFile = result.model ?? result.status?.models?.[0] ?? ''
       if (modelFile) {
-        config.whisper_model = modelFile.replace(/\.bin$/, '')
-        if (Array.from(whisperInstallModelSelect.options).some((o) => o.value === modelFile)) {
-          whisperInstallModelSelect.value = modelFile
-        }
+        config.local_model_id = normalizeLocalModelId(statusSelection.local_engine_id, modelFile)
+        config.whisper_model = displayModelName(
+          statusSelection.local_engine_id,
+          config.local_model_id
+        )
+        applyConfigToModelSelect(
+          whisperInstallModelSelect,
+          statusSelection.local_engine_id,
+          config.local_model_id
+        )
       }
-      whisperStatusEl.textContent = `✓ Installiert: ${modelFile || config.whisper_model}`
+      const showModel = displayModelName(
+        statusSelection.local_engine_id,
+        modelFile || config.local_model_id
+      )
+      whisperStatusEl.textContent = t(getLocale(), 'localEngineInstalled')
+        .replace('{engine}', engineLabel)
+        .replace('{model}', showModel)
       whisperStatusEl.className = 'whisper-status ok'
     } else {
-      if (result.path) config.whisper_path = result.path
-      whisperStatusEl.textContent = t(getLocale(), 'whisperNotInstalled')
-      whisperStatusEl.className = 'whisper-status'
+      const execOnly =
+        !!result.status?.execFound && !(result.status?.models && result.status.models.length > 0)
+      whisperStatusEl.textContent = execOnly
+        ? t(getLocale(), 'localEnginePartial').replace('{engine}', engineLabel)
+        : t(getLocale(), 'localEngineMissing').replace('{engine}', engineLabel)
+      whisperStatusEl.className = execOnly ? 'whisper-status err' : 'whisper-status'
     }
     updateWhisperButtons()
     void runUpdatesCheck(false)
@@ -572,41 +736,49 @@ async function refreshWhisperStatus() {
 }
 
 async function runWhisperManage(action: 'install' | 'change_model' | 'uninstall') {
+  const locale = getLocale()
   const model = whisperInstallModelSelect.value
+  const { engineId: selectEngineId, modelId: selectModelId } = modelIdFromSelectValue(model)
   whisperInstallBtn.disabled = true
   whisperUninstallBtn.disabled = true
   showDownloadProgress(null)
   try {
+    syncLocalSelectionFromConfig()
     if (action === 'uninstall') {
-      if (!confirm('Whisper wirklich deinstallieren? Alle Modelle werden entfernt.')) return
-      whisperStatusEl.textContent = 'Deinstalliere...'
+      const engineLabel = engineDisplayName(locale, localSelection.local_engine_id)
+      if (
+        !confirm(t(locale, 'localUninstallConfirm').replace('{engine}', engineLabel))
+      ) {
+        return
+      }
+      whisperStatusEl.textContent = t(locale, 'localUninstalling')
       await manageLocal('uninstall', localSelection)
       config.whisper_path = ''
       config.whisper_model = ''
-      whisperStatusEl.textContent = t(getLocale(), 'whisperNotInstalled')
+      whisperStatusEl.textContent = t(locale, 'localEngineMissing').replace('{engine}', engineLabel)
       whisperStatusEl.className = 'whisper-status'
       whisperInstalled = false
     } else {
       const manageAction = whisperInstalled ? 'change_model' : 'install'
       whisperStatusEl.textContent = manageAction === 'install' ? 'Installation läuft...' : 'Modell wird gewechselt...'
-      syncLocalSelectionFromConfig()
-      const { engineId, modelId } = model.includes('::')
-        ? modelIdFromSelectValue(model)
-        : { engineId: 'whisper', modelId: model }
-      config.local_engine_id = engineId
-      config.local_model_id = modelId
+      config.local_engine_id = selectEngineId
+      config.local_model_id = selectModelId
       localSelection = localSelectionFromConfig(config)
       const result = (await (manageAction === 'install'
-        ? lt.install(engineId, modelId)
-        : manageLocal('change_model', localSelection, modelId))) as {
-        path: string
-        model: string
-        modelName: string
+        ? lt.install(selectEngineId, selectModelId)
+        : manageLocal('change_model', localSelection, selectModelId))) as {
+        path?: string
+        model?: string
+        modelName?: string
       }
-      config.whisper_path = result.path
-      config.whisper_model = (result.modelName || result.model).replace(/\.bin$/, '')
-      config.local_model_id = result.model.includes('.bin') ? result.model : modelId
-      whisperStatusEl.textContent = `✓ Installiert: ${result.model}`
+      config.whisper_path = result.path ?? ''
+      const rawModel = result.model ?? result.modelName ?? selectModelId
+      config.local_model_id = normalizeLocalModelId(selectEngineId, rawModel)
+      config.whisper_model = displayModelName(selectEngineId, config.local_model_id)
+      const engineLabel = engineDisplayName(locale, selectEngineId)
+      whisperStatusEl.textContent = t(locale, 'localEngineInstalled')
+        .replace('{engine}', engineLabel)
+        .replace('{model}', config.whisper_model)
       whisperStatusEl.className = 'whisper-status ok'
       whisperInstalled = true
     }
@@ -638,6 +810,14 @@ whisperInstallBtn.addEventListener('click', () => {
 
 whisperUninstallBtn.addEventListener('click', () => {
   void runWhisperManage('uninstall')
+})
+
+whisperInstallModelSelect.addEventListener('change', () => {
+  const { engineId, modelId } = modelIdFromSelectValue(whisperInstallModelSelect.value)
+  config.local_engine_id = engineId
+  config.local_model_id = modelId
+  localSelection = localSelectionFromConfig(config)
+  void refreshWhisperStatus()
 })
 
 checkUpdatesBtn.addEventListener('click', () => {
@@ -686,6 +866,9 @@ function updateSetupModeUI() {
   const local = mode === 'local'
   setupWhisperBlock.classList.toggle('hidden', !local)
   setupApiBlock.classList.toggle('hidden', local)
+  if (local) {
+    void refreshSystemCheck(setupSystemCheckEl)
+  }
 }
 
 setupTranscriptionMode.addEventListener('change', updateSetupModeUI)
@@ -710,17 +893,18 @@ async function completeSetup(): Promise<void> {
     } else {
       config.transcription_mode = 'local'
       transcriptionModeSelect.value = 'local'
-      setupStatusEl.textContent = t(locale, 'setupInstalling')
+      setupStatusEl.textContent = t(locale, 'setupInstallingLocal')
       const { engineId, modelId } = modelIdFromSelectValue(setupWhisperModel.value)
       config.local_engine_id = engineId
       config.local_model_id = modelId
       const result = (await lt.install(engineId, modelId)) as {
-        path: string
-        modelName: string
-        model: string
+        path?: string
+        modelName?: string
+        model?: string
       }
-      config.whisper_path = result.path
-      config.whisper_model = result.modelName
+      config.whisper_path = result.path ?? ''
+      config.whisper_model =
+        result.modelName ?? result.model ?? modelId.replace(/\.bin$/, '')
       localSelection = localSelectionFromConfig(config)
       whisperInstalled = true
       setupStatusEl.textContent = `✓ ${result.model}`
@@ -763,10 +947,15 @@ injectBtn.addEventListener('click', async () => {
 themeBtn.addEventListener('click', cycleTheme)
 
 settingsBtn.addEventListener('click', () => {
+  const opening = settingsPanel.classList.contains('hidden')
   settingsPanel.classList.toggle('hidden')
+  if (opening && transcriptionModeSelect.value === 'local') {
+    void refreshSystemCheck(settingsSystemCheckEl)
+  }
 })
 
 settingsCloseBtn.addEventListener('click', () => {
+  if (hotkeyDetectActive) stopHotkeyDetect(false)
   settingsPanel.classList.add('hidden')
   applyAndSaveSettings().catch((e) => console.warn('Settings save:', e))
 })
@@ -841,6 +1030,7 @@ async function applyAndSaveSettings() {
 }
 
 settingsSaveBtn.addEventListener('click', async () => {
+  if (hotkeyDetectActive) stopHotkeyDetect(true)
   await applyAndSaveSettings()
   settingsPanel.classList.add('hidden')
 })
@@ -870,44 +1060,93 @@ function captureKeyPart(e: KeyboardEvent, modifiersOnly: boolean): string | null
   return null
 }
 
-function setupHotkeyCapture() {
-  const bind = (input: HTMLInputElement, modifiersOnly: boolean) => {
-    input.addEventListener('focus', () => {
-      input.dataset.recording = 'true'
-    })
-    input.addEventListener('blur', () => {
-      input.dataset.recording = 'false'
-    })
-    input.addEventListener('keydown', (e) => {
-      if (input.dataset.recording !== 'true') return
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        applyHotkeyToInputs(config.hotkey)
-        input.blur()
-        return
-      }
-      const part = captureKeyPart(e, modifiersOnly)
-      if (!part) return
-      e.preventDefault()
-      e.stopPropagation()
-      input.value = part
-      input.dataset.recording = 'false'
-      input.blur()
-      void applyAndSaveSettings()
-    })
-  }
-  bind(hotkeyModInput, true)
-  bind(hotkeyKeyInput, false)
+function readModifiersFromEvent(e: KeyboardEvent): string {
+  const isMac =
+    /Mac|iPod|iPhone|iPad/.test(navigator.userAgent) || navigator.platform.includes('Mac')
+  const mods: string[] = []
+  if (e.ctrlKey) mods.push('Control')
+  if (e.altKey) mods.push('Alt')
+  if (e.shiftKey) mods.push('Shift')
+  if (e.metaKey) mods.push(isMac ? 'CommandOrControl' : 'Meta')
+  return mods.join('+')
 }
 
-setupHotkeyCapture()
+function applyCapturedHotkeyFromEvent(e: KeyboardEvent) {
+  const mods = readModifiersFromEvent(e)
+  const key = captureKeyPart(e, false)
+  if (mods) hotkeyModInput.value = mods
+  if (key) hotkeyKeyInput.value = key
+}
+
+function setHotkeyDetectActive(active: boolean) {
+  hotkeyDetectActive = active
+  hotkeyBlockEl.classList.toggle('hotkey-block--detecting', active)
+  hotkeyModInput.dataset.recording = String(active)
+  hotkeyKeyInput.dataset.recording = String(active)
+  hotkeyDetectBtn.classList.toggle('download-btn--primary', active)
+  hotkeyDetectBtn.setAttribute('aria-pressed', String(active))
+  if (active) {
+    hotkeyDetectHintEl.hidden = false
+    hotkeyDetectHintEl.textContent = t(getLocale(), 'hotkeyDetectHint')
+  } else {
+    hotkeyDetectHintEl.hidden = true
+    hotkeyDetectHintEl.textContent = ''
+  }
+  applyHotkeyDetectButtonLabel()
+}
+
+function onHotkeyDetectKeydown(e: KeyboardEvent) {
+  if (!hotkeyDetectActive) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    stopHotkeyDetect(false)
+    return
+  }
+  applyCapturedHotkeyFromEvent(e)
+  const key = captureKeyPart(e, false)
+  if (key || readModifiersFromEvent(e)) {
+    e.preventDefault()
+    e.stopPropagation()
+  }
+}
+
+function startHotkeyDetect() {
+  hotkeyDetectSnapshot = readHotkeyFromInputs()
+  setHotkeyDetectActive(true)
+  window.addEventListener('keydown', onHotkeyDetectKeydown, true)
+}
+
+function stopHotkeyDetect(save: boolean) {
+  window.removeEventListener('keydown', onHotkeyDetectKeydown, true)
+  if (!save) {
+    applyHotkeyToInputs(hotkeyDetectSnapshot || config.hotkey)
+  }
+  setHotkeyDetectActive(false)
+  if (save) {
+    const combo = readHotkeyFromInputs()
+    const { key } = parseHotkey(combo)
+    if (!key) {
+      applyHotkeyToInputs(hotkeyDetectSnapshot || config.hotkey)
+      return
+    }
+    void applyAndSaveSettings()
+  }
+}
+
+function setupHotkeyDetect() {
+  hotkeyDetectBtn.addEventListener('click', () => {
+    if (hotkeyDetectActive) {
+      stopHotkeyDetect(true)
+    } else {
+      startHotkeyDetect()
+    }
+  })
+}
+
+setupHotkeyDetect()
 
 // Auto-Save: Einstellungen bei jeder Änderung speichern
 for (const el of [apiBaseInput, callbackInput]) {
-  el.addEventListener('change', () => applyAndSaveSettings())
-  el.addEventListener('blur', () => applyAndSaveSettings())
-}
-for (const el of [hotkeyModInput, hotkeyKeyInput]) {
   el.addEventListener('change', () => applyAndSaveSettings())
   el.addEventListener('blur', () => applyAndSaveSettings())
 }
@@ -926,20 +1165,16 @@ async function init() {
   listen('local-transcribe://progress', onLtProgress).catch(() => {})
   listen('whisper-download-progress', onLtProgress).catch(() => {})
   try {
-    const catalog = await lt.catalog()
-    const rec = await lt.recommend()
-    populateModelSelect(setupWhisperModel, catalog)
-    populateModelSelect(whisperInstallModelSelect, catalog, config.local_engine_id || 'whisper')
-    applyRecommendedOption(setupWhisperModel, rec.primary)
-  } catch (e) {
-    console.warn('Katalog/Empfehlung:', e)
-  }
-  try {
     store = await Store.load('quassel-config.json')
     config = await loadConfig()
   } catch (e) {
     console.warn('Store nicht geladen:', e)
     config = { ...defaults }
+  }
+  try {
+    await loadCatalogUi()
+  } catch (e) {
+    console.warn('Katalog/Empfehlung:', e)
   }
   apiBaseInput.value = config.api_base
   callbackInput.value = config.callback_url
@@ -948,18 +1183,28 @@ async function init() {
   directInsertCheckbox.checked = config.direct_insert
   transcriptionModeSelect.value = config.transcription_mode
   recordingModeSelect.value = config.recording_mode || 'toggle'
-  if (config.whisper_model) {
-    const modelFile = config.whisper_model.includes('.bin')
-      ? config.whisper_model
-      : `${config.whisper_model}.bin`
-    if (Array.from(whisperInstallModelSelect.options).some((o) => o.value === modelFile)) {
-      whisperInstallModelSelect.value = modelFile
-    }
-  }
+  applyConfigToModelSelect(
+    whisperInstallModelSelect,
+    config.local_engine_id || 'whisper',
+    config.local_model_id ||
+      normalizeLocalModelId(
+        config.local_engine_id || 'whisper',
+        config.whisper_model || 'ggml-base'
+      )
+  )
   if (themeSelect) themeSelect.value = config.theme || ''
   if (localeSelect) localeSelect.value = config.locale || 'de'
   applyTheme(config.theme || '')
   applyLocale(getLocale())
+  const appVersionEl = document.getElementById('app-version')
+  if (appVersionEl) {
+    try {
+      const v = await getVersion()
+      appVersionEl.textContent = t(getLocale(), 'appVersion').replace('{version}', v)
+    } catch {
+      appVersionEl.textContent = ''
+    }
+  }
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (!config.theme) applyTheme('')
   })
@@ -967,6 +1212,7 @@ async function init() {
 
   if (!config.setup_complete) {
     await runFirstTimeSetup()
+    updateSetupModeUI()
     setResult('')
     return
   }
@@ -993,10 +1239,16 @@ async function registerAppHotkey() {
       const mode = config.recording_mode || 'toggle'
       await register(config.hotkey, (event) => {
         if (mode === 'push_to_talk') {
-          if (event.state === 'Pressed') handleStartRecording()
-          else if (event.state === 'Released') handleStopRecording()
+          if (event.state === 'Pressed') void captureInjectTargetForRecording().then(() => handleStartRecording())
+          else if (event.state === 'Released') void handleStopRecording()
         } else {
-          if (event.state === 'Pressed') recordBtn.click()
+          if (event.state === 'Pressed') {
+            if (!isRecording) {
+              void captureInjectTargetForRecording().then(() => recordBtn.click())
+            } else {
+              void handleStopRecording()
+            }
+          }
         }
       })
       setStatus(`${t(getLocale(), 'ready')} (Hotkey: ${config.hotkey})`)

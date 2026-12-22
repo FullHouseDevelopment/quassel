@@ -1,5 +1,5 @@
 import { LocalTranscribe } from 'local-transcribe'
-import { parseModelSelectValue } from 'local-transcribe/ui'
+import { parseModelSelectValue as parseModelSelectValueUi } from 'local-transcribe/ui'
 
 export const lt = LocalTranscribe.connect()
 
@@ -10,6 +10,23 @@ export interface LocalSelection {
   whisper_path: string
 }
 
+/** Catalog model id per engine (Whisper: *.bin, Sherpa: kein .bin-Suffix). */
+export function normalizeLocalModelId(engineId: string, raw: string): string {
+  const id = (raw || '').trim()
+  if (engineId === 'sherpa') {
+    return id.replace(/\.bin$/i, '')
+  }
+  let stem = id.replace(/\.bin$/i, '')
+  if (!stem) stem = 'ggml-base'
+  if (!stem.startsWith('ggml-')) stem = `ggml-${stem}`
+  return stem.endsWith('.bin') ? stem : `${stem}.bin`
+}
+
+export function displayModelName(engineId: string, modelId: string): string {
+  const norm = normalizeLocalModelId(engineId, modelId)
+  return engineId === 'whisper' ? norm.replace(/\.bin$/i, '') : norm
+}
+
 export async function migrateLocalConfig(cfg: {
   whisper_path: string
   whisper_model: string
@@ -17,14 +34,13 @@ export async function migrateLocalConfig(cfg: {
   local_model_id?: string
 }): Promise<LocalSelection> {
   let engine = cfg.local_engine_id || 'whisper'
-  let model = cfg.local_model_id || cfg.whisper_model || 'ggml-base'
-  if (!cfg.local_model_id && cfg.whisper_model) {
-    model = cfg.whisper_model.replace(/\.bin$/, '')
-    if (!model.startsWith('ggml-')) model = `ggml-${model}`
-  }
   if (!cfg.local_engine_id && (cfg.whisper_path || cfg.whisper_model)) {
     engine = 'whisper'
   }
+  const raw =
+    cfg.local_model_id ||
+    (cfg.whisper_model ? cfg.whisper_model : engine === 'whisper' ? 'ggml-base' : 'parakeet-tdt-0.6b-en-int8')
+  const model = normalizeLocalModelId(engine, raw)
   return {
     local_engine_id: engine,
     local_model_id: model,
@@ -33,7 +49,7 @@ export async function migrateLocalConfig(cfg: {
 }
 
 export async function installLocalModel(engineId: string, modelId: string): Promise<void> {
-  await lt.install(engineId, modelId)
+  await lt.install(engineId, normalizeLocalModelId(engineId, modelId))
 }
 
 export async function manageLocal(
@@ -41,10 +57,14 @@ export async function manageLocal(
   selection: LocalSelection,
   modelFilename?: string
 ): Promise<Record<string, unknown>> {
+  const model =
+    modelFilename != null
+      ? normalizeLocalModelId(selection.local_engine_id, modelFilename)
+      : null
   return lt.manage(
     selection.local_engine_id,
     action,
-    modelFilename ?? null,
+    model,
     selection.whisper_path || null
   )
 }
@@ -56,11 +76,10 @@ export function localSelectionFromConfig(cfg: {
   local_model_id?: string
 }): LocalSelection {
   const engine = cfg.local_engine_id || 'whisper'
-  let model = cfg.local_model_id || cfg.whisper_model || 'ggml-base.bin'
-  if (!model.endsWith('.bin') && engine === 'whisper') model = `${model}.bin`
+  const raw = cfg.local_model_id || cfg.whisper_model || 'ggml-base.bin'
   return {
     local_engine_id: engine,
-    local_model_id: model,
+    local_model_id: normalizeLocalModelId(engine, raw),
     whisper_path: cfg.whisper_path,
   }
 }
@@ -72,13 +91,19 @@ export async function transcribeWithLocal(
 ): Promise<string> {
   return lt.transcribe(wavPath, {
     engineId: selection.local_engine_id,
-    modelId: selection.local_model_id,
+    modelId: normalizeLocalModelId(selection.local_engine_id, selection.local_model_id),
     language,
     configuredPath: selection.whisper_path || undefined,
   })
 }
 
 export function modelIdFromSelectValue(value: string): { engineId: string; modelId: string } {
-  if (value.includes('::')) return parseModelSelectValue(value)
-  return { engineId: 'whisper', modelId: value.replace(/\.bin$/, '') }
+  if (value.includes('::')) {
+    const parsed = parseModelSelectValueUi(value)
+    return {
+      engineId: parsed.engineId,
+      modelId: normalizeLocalModelId(parsed.engineId, parsed.modelId),
+    }
+  }
+  return { engineId: 'whisper', modelId: normalizeLocalModelId('whisper', value) }
 }

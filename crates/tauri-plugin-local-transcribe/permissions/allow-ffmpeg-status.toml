@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-ffmpeg-status"
+description = "Enables the ffmpeg_status command."
+commands.allow = ["ffmpeg_status"]

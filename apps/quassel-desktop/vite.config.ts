@@ -4,7 +4,9 @@ export default defineConfig({
   clearScreen: false,
   server: {
     port: 5173,
+    // Muss zu tauri.conf.json build.devUrl passen; bei Konflikt: scripts/free-dev-port.bat
     strictPort: true,
+    host: '127.0.0.1',
   },
   envPrefix: ['VITE_', 'TAURI_'],
   build: {

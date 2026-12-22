@@ -30,6 +30,15 @@ export class LocalTranscribe {
     return invoke<Recommendations>(`${PLUGIN}|recommend`)
   }
 
+  async ffmpegStatus(): Promise<{
+    installed: boolean
+    bundled: boolean
+    path?: string
+    installDir?: string
+  }> {
+    return invoke(`${PLUGIN}|ffmpeg_status`)
+  }
+
   async status(engineId: string, configuredPath?: string): Promise<Record<string, unknown>> {
     return invoke(`${PLUGIN}|status`, {
       engineId,

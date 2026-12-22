@@ -14,19 +14,13 @@
         <p class="setup-lead" data-i18n="setupLead">Kurz einrichten – danach kannst du sofort transkribieren.</p>
         <label data-i18n="transcription">Transkription</label>
         <select id="setup-transcription-mode">
-          <option value="local" data-i18n-opt="local" selected>Lokal (whisper.cpp)</option>
+          <option value="local" data-i18n-opt="local" selected>Lokal (Whisper / Sherpa)</option>
           <option value="api" data-i18n-opt="apiRemote">Remote-API (Server)</option>
         </select>
         <div id="setup-whisper-block">
-          <label data-i18n="whisperModelLabel">Whisper-Modell</label>
-          <select id="setup-whisper-model">
-            <option value="ggml-tiny.bin">tiny (~77 MB)</option>
-            <option value="ggml-base.bin" selected>base (~148 MB)</option>
-            <option value="ggml-small.bin">small (~488 MB)</option>
-            <option value="ggml-medium.bin">medium (~1.5 GB)</option>
-            <option value="ggml-large-v3-turbo.bin">large-v3-turbo (~1.6 GB)</option>
-            <option value="ggml-large-v3.bin">large-v3 (~3.1 GB)</option>
-          </select>
+          <div id="setup-system-check" class="system-check" aria-live="polite"></div>
+          <label data-i18n="localModelLabel">Lokales Modell</label>
+          <select id="setup-whisper-model"></select>
           <p id="setup-status" class="setup-status"></p>
           <div id="setup-download-progress" class="download-progress hidden">
             <div class="download-progress-bar"><div id="setup-progress-fill" class="progress-fill"></div></div>
@@ -82,8 +76,8 @@
           <p id="whisper-update-line" class="update-line"></p>
           <div class="update-actions">
             <button id="check-updates-btn" type="button" class="download-btn" data-i18n="updatesCheckBtn">Updates prüfen</button>
-            <button id="install-app-update-btn" type="button" class="download-btn hidden" data-i18n="updateAppInstallBtn">App aktualisieren</button>
-            <button id="install-whisper-update-btn" type="button" class="download-btn hidden" data-i18n="whisperUpdateBtn">Whisper aktualisieren</button>
+            <button id="install-app-update-btn" type="button" class="download-btn download-btn--primary hidden" data-i18n="updateAppInstallBtn">App aktualisieren</button>
+            <button id="install-whisper-update-btn" type="button" class="download-btn download-btn--primary hidden" data-i18n="whisperUpdateBtn">Whisper aktualisieren</button>
           </div>
         </div>
         <label data-i18n="design">Design</label>
@@ -95,48 +89,40 @@
         <label data-i18n="transcription">Transkription</label>
         <select id="transcription-mode">
           <option value="api" data-i18n-opt="apiRemote">Remote-API (Server)</option>
-          <option value="local" data-i18n-opt="local">Lokal (whisper.cpp)</option>
+          <option value="local" data-i18n-opt="local">Lokal (Whisper / Sherpa)</option>
         </select>
         <div id="api-settings" class="transcription-mode-panel">
           <label data-i18n="apiServerLabel">Transkriptions-Server (API Base)</label>
           <input id="api-base" type="text" placeholder="http://127.0.0.1:8000" />
         </div>
         <div id="whisper-settings" class="transcription-mode-panel hidden">
+          <div id="settings-system-check" class="system-check"></div>
           <label class="label-with-help">
-            <span data-i18n="whisperModelLabel">Whisper-Modell</span>
+            <span data-i18n="localModelLabel">Lokales Modell</span>
             <span class="help-icon" title="Modell-Vergleich">ⓘ</span>
             <span class="help-tooltip">
               <table class="model-compare-table">
                 <thead>
-                  <tr><th>Modell</th><th>Speed</th><th>Qualität</th><th>Größe</th></tr>
+                  <tr>
+                    <th data-i18n="modelCompareName">Modell</th>
+                    <th data-i18n="modelCompareSpeed">Speed</th>
+                    <th data-i18n="modelCompareQuality">Qualität</th>
+                    <th data-i18n="modelCompareSize">Größe</th>
+                  </tr>
                 </thead>
-                <tbody>
-                  <tr><td>tiny</td><td>⚡⚡⚡</td><td>★</td><td>~77 MB</td></tr>
-                  <tr><td>base</td><td>⚡⚡</td><td>★★</td><td>~148 MB</td></tr>
-                  <tr><td>small</td><td>⚡</td><td>★★★</td><td>~488 MB</td></tr>
-                  <tr><td>medium</td><td>◐</td><td>★★★★</td><td>~1.5 GB</td></tr>
-                  <tr><td>large-v3-turbo</td><td>◐</td><td>★★★★</td><td>~1.6 GB</td></tr>
-                  <tr><td>large-v3</td><td>○</td><td>★★★★★</td><td>~3.1 GB</td></tr>
-                </tbody>
+                <tbody id="model-compare-tbody"></tbody>
               </table>
               <span class="tooltip-arrow"></span>
             </span>
           </label>
-          <select id="whisper-install-model">
-            <option value="ggml-tiny.bin">tiny (~77 MB)</option>
-            <option value="ggml-base.bin" selected>base (~148 MB)</option>
-            <option value="ggml-small.bin">small (~488 MB)</option>
-            <option value="ggml-medium.bin">medium (~1.5 GB)</option>
-            <option value="ggml-large-v3-turbo.bin">large-v3-turbo (~1.6 GB)</option>
-            <option value="ggml-large-v3.bin">large-v3 (~3.1 GB)</option>
-          </select>
+          <select id="whisper-install-model"></select>
           <p id="whisper-status" class="whisper-status"></p>
           <div id="whisper-download-progress" class="download-progress hidden">
             <div class="download-progress-bar"><div id="whisper-progress-fill" class="progress-fill"></div></div>
             <span id="whisper-progress-text" class="download-progress-text"></span>
           </div>
           <div class="whisper-actions">
-            <button id="whisper-install-btn" type="button" class="download-btn" data-i18n="whisperInstallBtn">Installieren</button>
+            <button id="whisper-install-btn" type="button" class="download-btn download-btn--primary" data-i18n="whisperInstallBtn">Installieren</button>
             <button id="whisper-uninstall-btn" type="button" class="download-btn" data-i18n="whisperUninstallBtn">Deinstallieren</button>
           </div>
         </div>
@@ -173,11 +159,16 @@
           <option value="continuous" data-i18n-opt="continuous">Continuous (Segmente anhängen, ~8s)</option>
         </select>
         <label data-i18n="hotkey">Hotkey</label>
-        <div class="hotkey-row">
-          <input id="hotkey-mod" type="text" readonly data-i18n-placeholder="hotkeyModPlaceholder" placeholder="Alt" data-recording="false" />
-          <span class="hotkey-plus">+</span>
-          <input id="hotkey-key" type="text" readonly data-i18n-placeholder="hotkeyKeyPlaceholder" placeholder="1" data-recording="false" />
+        <div id="hotkey-block" class="hotkey-block">
+          <div class="hotkey-row">
+            <input id="hotkey-mod" type="text" readonly tabindex="-1" data-i18n-placeholder="hotkeyModPlaceholder" placeholder="Alt" data-recording="false" />
+            <span class="hotkey-plus">+</span>
+            <input id="hotkey-key" type="text" readonly tabindex="-1" data-i18n-placeholder="hotkeyKeyPlaceholder" placeholder="1" data-recording="false" />
+          </div>
+          <button id="hotkey-detect-btn" type="button" class="download-btn hotkey-detect-btn" data-i18n="hotkeyDetectStart">Erkennen</button>
+          <p id="hotkey-detect-hint" class="hotkey-detect-hint" hidden></p>
         </div>
+        <p id="app-version" class="app-version" aria-live="polite"></p>
         <button id="settings-save" type="button" data-i18n="save">Speichern</button>
       </aside>
     </div>

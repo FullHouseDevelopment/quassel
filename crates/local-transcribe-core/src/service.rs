@@ -1,5 +1,5 @@
 use crate::catalog::Catalog;
-use crate::engine::TranscriptionEngine;
+use crate::engine::normalize_model_id;
 use crate::hardware::HardwareProfile;
 use crate::progress::ProgressSink;
 use crate::recommend::{recommend_for_profile, Recommendations};
@@ -61,11 +61,13 @@ impl LocalTranscribeService {
         model_id: &str,
         sink: Arc<dyn ProgressSink>,
     ) -> Result<Value, String> {
+        crate::ffmpeg_runtime::ensure_ffmpeg(&self.data_root, Some(sink.clone())).await?;
         let engine = self
             .registry
             .get(engine_id)
             .ok_or_else(|| format!("Unbekannte Engine: {}", engine_id))?;
-        engine.install(&self.data_root, model_id, sink).await
+        let model_id = normalize_model_id(engine_id, model_id);
+        engine.install(&self.data_root, &model_id, sink).await
     }
 
     pub async fn update_runtime(
@@ -93,13 +95,29 @@ impl LocalTranscribeService {
             .get(engine_id)
             .ok_or_else(|| format!("Unbekannte Engine: {}", engine_id))?;
         let _root = self.engine_install_root(engine_id, configured_path)?;
-        engine
-            .transcribe(&self.data_root, wav_path, model_id, language)
-            .await
+        let model_id = normalize_model_id(engine_id, model_id);
+        let ffmpeg =
+            crate::ffmpeg_runtime::ensure_ffmpeg(&self.data_root, None).await?;
+        let (prepared, cleanup) = crate::audio::prepare_transcription_audio(
+            wav_path.to_string(),
+            &ffmpeg,
+        )
+        .await?;
+        let result = engine
+            .transcribe(&self.data_root, &prepared, &model_id, language)
+            .await;
+        if cleanup {
+            let _ = tokio::fs::remove_file(&prepared).await;
+        }
+        result
     }
 
     pub async fn check_runtime_updates(&self, engine_id: &str) -> Result<Value, String> {
         runtime_updates::check_engine_update(engine_id, &self.data_root).await
+    }
+
+    pub fn ffmpeg_status(&self) -> Value {
+        crate::ffmpeg_runtime::ffmpeg_status(&self.data_root)
     }
 
     pub async fn manage(
@@ -110,9 +128,22 @@ impl LocalTranscribeService {
         configured_path: Option<&str>,
         sink: Arc<dyn ProgressSink>,
     ) -> Result<Value, String> {
+        if action == "install" || action == "change_model" {
+            crate::ffmpeg_runtime::ensure_ffmpeg(&self.data_root, Some(sink.clone())).await?;
+        }
         match engine_id {
             crate::engine::ENGINE_WHISPER => {
                 crate::engines::whisper_impl::manage_whisper(
+                    &self.data_root,
+                    sink,
+                    action.to_string(),
+                    model_filename.map(String::from),
+                    configured_path.map(String::from),
+                )
+                .await
+            }
+            crate::engine::ENGINE_SHERPA => {
+                crate::engines::sherpa::manage_sherpa(
                     &self.data_root,
                     sink,
                     action.to_string(),

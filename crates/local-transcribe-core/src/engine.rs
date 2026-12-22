@@ -6,6 +6,16 @@ use std::sync::Arc;
 pub const ENGINE_WHISPER: &str = "whisper";
 pub const ENGINE_SHERPA: &str = "sherpa";
 
+/// Whisper nutzt `ggml-*.bin`; Sherpa-Katalog-IDs dürfen kein `.bin` tragen (Legacy-Migration).
+pub fn normalize_model_id(engine_id: &str, model_id: &str) -> String {
+    let trimmed = model_id.trim();
+    if engine_id == ENGINE_SHERPA {
+        trimmed.trim_end_matches(".bin").to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 #[async_trait::async_trait]
 pub trait TranscriptionEngine: Send + Sync {
     fn id(&self) -> &'static str;

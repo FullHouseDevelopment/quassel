@@ -89,4 +89,9 @@ Optional: After each transcription, a POST request is sent to the URL:
 
 ## License
 
-MIT
+**[PolyForm Noncommercial 1.0.0](LICENSE)** — community project, not monetized.
+
+- **Allowed:** personal, educational, research, and nonprofit use; modify and share under the same terms.
+- **Not allowed:** commercial use (selling the app, paid SaaS, paid bundles) without a separate commercial license.
+
+Third-party engine licenses listed in the transcription catalog (e.g. whisper.cpp, Sherpa-ONNX) still apply in addition.

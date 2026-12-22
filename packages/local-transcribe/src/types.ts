@@ -18,8 +18,9 @@ export interface CatalogModel {
   display_name: string
   size_mb?: number
   languages?: string[]
-  quality_tier?: string
-  speed_tier?: string
+  quality_tier?: number
+  speed_tier?: number
+  min_ram_gb?: number
   download_filename?: string
 }
 
@@ -39,6 +40,7 @@ export interface HardwareProfile {
 export interface Recommendation {
   engine_id: string
   model_id: string
+  display_name: string
   reason: string
 }
 

@@ -1,3 +1,5 @@
+pub mod audio;
+pub mod ffmpeg_runtime;
 pub mod catalog;
 pub mod engine;
 pub mod engines;

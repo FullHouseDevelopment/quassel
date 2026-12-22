@@ -23,6 +23,9 @@ target/
 dist-ssr
 *.local
 
+# Lokale TLS-Hilfe für npm (Kopie: .npmrc.tls.example → .npmrc.tls)
+.npmrc.tls
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

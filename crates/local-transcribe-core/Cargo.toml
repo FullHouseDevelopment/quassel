@@ -2,7 +2,7 @@
 name = "local-transcribe-core"
 version = "0.3.0"
 edition = "2021"
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
 description = "Local speech-to-text engines, catalog, and hardware recommendations"
 
 [dependencies]
@@ -12,6 +12,9 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread
 reqwest = { version = "0.12", features = ["json", "stream"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 zip = "2.2"
+tar = "0.4"
+bzip2 = "0.5"
+xz2 = "0.1"
 log = "0.4"
 sysinfo = "0.33"
 async-trait = "0.1"

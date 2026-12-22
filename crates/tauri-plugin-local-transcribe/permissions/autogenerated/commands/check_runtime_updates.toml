@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-check-runtime-updates"
+description = "Enables the check_runtime_updates command without any pre-configured scope."
+commands.allow = ["check_runtime_updates"]
+
+[[permission]]
+identifier = "deny-check-runtime-updates"
+description = "Denies the check_runtime_updates command without any pre-configured scope."
+commands.deny = ["check_runtime_updates"]

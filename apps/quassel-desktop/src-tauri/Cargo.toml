@@ -3,10 +3,10 @@ name = "quassel-desktop"
 version = "0.3.0"
 description = "A Tauri App"
 authors = ["you"]
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
 repository = ""
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.94.0"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -15,6 +15,7 @@ name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+serde_json = "1.0"
 tauri-build = { version = "2.5.6", features = [] }
 
 [dependencies]
@@ -31,9 +32,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-mic-recorder = "2"
 axum = { version = "0.7", features = ["json"] }
 tokio = { version = "1", features = ["full"] }
-reqwest = { version = "0.12", features = ["multipart", "json", "stream"] }
-zip = "2.2"
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.12", features = ["multipart", "json"] }
 open = "5"
 local-transcribe-core = { path = "../../../crates/local-transcribe-core" }
 tauri-plugin-local-transcribe = { path = "../../../crates/tauri-plugin-local-transcribe" }
@@ -43,6 +42,7 @@ windows = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 enigo = "0.2"

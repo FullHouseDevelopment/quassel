@@ -65,8 +65,6 @@ fn find_whisper_in_path() -> Option<&'static str> {
     None
 }
 
-const CONVERTIBLE_EXT: [&str; 7] = [".mp3", ".m4a", ".aac", ".ogg", ".opus", ".webm", ".flac"];
-
 fn truncate_for_log(s: &str, max_chars: usize) -> String {
     let count = s.chars().count();
     if count <= max_chars {
@@ -158,87 +156,14 @@ fn whisper_sidecar_txt_paths_to_remove(wav_path: &str, whisper_base: &Path) -> V
 
 
 fn needs_conversion(path: &str) -> bool {
-    let ext = Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|s| format!(".{}", s.to_lowercase()))
-        .unwrap_or_default();
-    CONVERTIBLE_EXT.contains(&ext.as_str())
+    crate::audio::needs_transcription_prep(path)
 }
 
-pub async fn convert_audio_to_wav(source_path: String) -> Result<String, String> {
-
-    let source = Path::new(&source_path);
-    if !source.exists() {
-        return Err(format!("Datei nicht gefunden: {}", source_path));
-    }
-
-    let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("");
-    if ext.eq_ignore_ascii_case("wav") {
-        return Ok(source_path);
-    }
-
-    let ext_lower = format!(".{}", ext.to_lowercase());
-    if !CONVERTIBLE_EXT.contains(&ext_lower.as_str()) {
-        return Err(format!(
-            "Format .{} nicht unterstützt. Unterstützt: mp3, m4a, ogg, opus, webm, flac",
-            ext
-        ));
-    }
-
-    let temp_dir = std::env::temp_dir();
-    let temp_wav = temp_dir.join(format!("quassel_convert_{}.wav", std::process::id()));
-    let temp_wav_str = temp_wav.to_string_lossy().to_string();
-
-    // ffmpeg -i input -ar 16000 -ac 1 output.wav
-    let args = [
-        "-i",
-        &source_path,
-        "-ar",
-        "16000",
-        "-ac",
-        "1",
-        "-y",
-        &temp_wav_str,
-    ];
-
-    // Shell-Aufruf - benötigt shell:allow-execute mit ffmpeg
-    // Da wir aus Rust aufrufen, nutzen wir std::process::Command
-    let mut cmd = std::process::Command::new("ffmpeg");
-    cmd.args(&args);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let output = cmd.output().map_err(|e| format!("ffmpeg nicht gefunden oder Fehler: {}", e))?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let exit = output.status.code().unwrap_or(-1);
-        let err_line = stderr
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty() && !l.trim().starts_with("frame="));
-        let err_msg = err_line
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| {
-                if !stderr.is_empty() {
-                    stderr.trim().to_string()
-                } else if !stdout.is_empty() {
-                    stdout.trim().to_string()
-                } else {
-                    format!("ffmpeg beendete mit Exit-Code {} (keine Meldung)", exit)
-                }
-            });
-        log::error!("ffmpeg stderr: {}", stderr);
-        return Err(format!("ffmpeg Fehler: {}", err_msg));
-    }
-
-    if !temp_wav.exists() {
-        return Err("Konvertierung fehlgeschlagen".into());
-    }
-
-    Ok(temp_wav_str)
+pub async fn convert_audio_to_wav(
+    data_root: &Path,
+    source_path: String,
+) -> Result<String, String> {
+    crate::audio::convert_audio_to_wav(data_root, source_path).await
 }
 
 /// Transkribiert Audio-Datei via API
@@ -329,7 +254,7 @@ pub fn detect_whisper(whisper_path: String) -> Result<serde_json::Value, String>
     };
 
     let exec_found = exec_path.is_some() || exec_from_path.is_some();
-    let models = collect_whisper_models(&[base.to_path_buf(), exe_dir]);
+    let models = collect_whisper_models(&[base.to_path_buf(), exe_dir.clone()]);
     let found = exec_found && !models.is_empty();
     let exec_path_str = exec_path
         .as_ref()
@@ -347,25 +272,50 @@ pub fn detect_whisper(whisper_path: String) -> Result<serde_json::Value, String>
         "execFound": exec_found,
         "execPath": exec_path_str,
         "effectivePath": if exec_found && exe_dir != base {
-            exe_dir.to_string_lossy().to_string()
+            Some(exe_dir.to_string_lossy().to_string())
         } else {
-            serde_json::Value::Null
+            None::<String>
         },
         "models": models,
         "error": error_msg
     }))
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
-#[tauri::command]
-
-const PROGRESS_EVENT: &str = "whisper-download-progress";
 const WHISPER_MANIFEST_FILE: &str = ".quassel-whisper.json";
+
+/// Erlaubte Modell-Dateinamen (HuggingFace ggerganov/whisper.cpp)
+const ALLOWED_MODEL_FILES: &[&str] = &[
+    "ggml-tiny.bin",
+    "ggml-tiny.en.bin",
+    "ggml-tiny-q5_1.bin",
+    "ggml-tiny-q8_0.bin",
+    "ggml-base.bin",
+    "ggml-base.en.bin",
+    "ggml-base-q5_1.bin",
+    "ggml-base-q8_0.bin",
+    "ggml-small.bin",
+    "ggml-small.en.bin",
+    "ggml-small-q5_1.bin",
+    "ggml-small-q8_0.bin",
+    "ggml-medium.bin",
+    "ggml-medium.en.bin",
+    "ggml-medium-q5_0.bin",
+    "ggml-medium-q8_0.bin",
+    "ggml-large-v1.bin",
+    "ggml-large-v2.bin",
+    "ggml-large-v2-q5_0.bin",
+    "ggml-large-v2-q8_0.bin",
+    "ggml-large-v3.bin",
+    "ggml-large-v3-q5_0.bin",
+    "ggml-large-v3-turbo.bin",
+    "ggml-large-v3-turbo-q5_0.bin",
+    "ggml-large-v3-turbo-q8_0.bin",
+];
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[derive(serde::Serialize, serde::Deserialize)]
-struct WhisperInstallManifest {
-    release_tag: String,
+pub struct WhisperInstallManifest {
+    pub release_tag: String,
     #[serde(default)]
     asset_name: String,
     installed_at: String,
@@ -377,7 +327,7 @@ fn whisper_manifest_path(root: &Path) -> PathBuf {
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub(crate) fn read_whisper_manifest(root: &Path) -> Option<WhisperInstallManifest> {
+pub fn read_whisper_manifest(root: &Path) -> Option<WhisperInstallManifest> {
     let p = whisper_manifest_path(root);
     let raw = std::fs::read_to_string(&p).ok()?;
     serde_json::from_str(&raw).ok()
@@ -417,7 +367,11 @@ fn whisper_asset_name_candidates() -> Vec<&'static str> {
                     "whisper-bin-Win64.zip",
                 ]
             } else {
-                vec!["whisper-bin-x64.zip", "whisper-bin-Win64.zip"]
+                vec![
+                    "whisper-bin-x64.zip",
+                    "whisper-blas-bin-x64.zip",
+                    "whisper-bin-Win64.zip",
+                ]
             }
         } else {
             vec!["whisper-bin-Win32.zip", "whisper-bin-x86.zip"]
@@ -467,11 +421,28 @@ fn pick_whisper_release_asset(
     let hint = names.join(", ");
     let fallback = assets.iter().find_map(|a| {
         let name = a.get("name").and_then(|n| n.as_str())?;
-        if !name.starts_with("whisper-bin") || !name.ends_with(".zip") {
+        let is_whisper_zip = (name.starts_with("whisper-bin") || name.starts_with("whisper-blas-bin"))
+            && name.ends_with(".zip");
+        if !is_whisper_zip {
             return None;
         }
-        if cfg!(target_os = "windows") && !name.to_ascii_lowercase().contains("win") {
-            return None;
+        if cfg!(target_os = "windows") {
+            let lower = name.to_ascii_lowercase();
+            if lower.contains("cuda") || lower.contains("opencl") || lower.contains("vulkan") {
+                return None;
+            }
+            let arch_ok = if cfg!(target_pointer_width = "64") {
+                if cfg!(target_arch = "aarch64") {
+                    lower.contains("arm64")
+                } else {
+                    lower.contains("x64") || lower.contains("win64")
+                }
+            } else {
+                lower.contains("win32") || lower.contains("x86")
+            };
+            if !arch_ok {
+                return None;
+            }
         }
         if cfg!(target_os = "macos") && !name.to_ascii_lowercase().contains("mac") && !name.contains("universal") {
             return None;
@@ -488,26 +459,13 @@ fn pick_whisper_release_asset(
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-struct WhisperReleaseInfo {
-    tag: String,
+pub struct WhisperReleaseInfo {
+    pub tag: String,
     assets: Vec<serde_json::Value>,
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub(crate) async fn fetch_latest_whisper_release() -> Result<WhisperReleaseInfo, String> {
-    let api_url = "https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest";
-    let client = reqwest::Client::builder()
-        .user_agent("Quassel/1.0")
-        .build()
-        .map_err(|e| e.to_string())?;
-    let release: serde_json::Value = client
-        .get(api_url)
-        .send()
-        .await
-        .map_err(|e| format!("Release-Infos laden fehlgeschlagen: {}", e))?
-        .json()
-        .await
-        .map_err(|e| format!("Release-JSON parsen fehlgeschlagen: {}", e))?;
+fn whisper_release_from_json(release: serde_json::Value) -> WhisperReleaseInfo {
     let tag = release
         .get("tag_name")
         .and_then(|t| t.as_str())
@@ -517,12 +475,61 @@ pub(crate) async fn fetch_latest_whisper_release() -> Result<WhisperReleaseInfo,
         .get("assets")
         .and_then(|a| a.as_array())
         .cloned()
-        .ok_or("Keine Release-Assets gefunden")?;
-    Ok(WhisperReleaseInfo { tag, assets })
+        .unwrap_or_default();
+    WhisperReleaseInfo { tag, assets }
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-async fn prune_whisper_binaries_keep_models(root: &Path) -> Result<(), String> {
+pub async fn fetch_latest_whisper_release() -> Result<WhisperReleaseInfo, String> {
+    let client = reqwest::Client::builder()
+        .user_agent("Quassel/1.0")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let latest_url = "https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest";
+    let release: serde_json::Value = client
+        .get(latest_url)
+        .send()
+        .await
+        .map_err(|e| format!("Release-Infos laden fehlgeschlagen: {}", e))?
+        .json()
+        .await
+        .map_err(|e| format!("Release-JSON parsen fehlgeschlagen: {}", e))?;
+    let latest = whisper_release_from_json(release);
+    if pick_whisper_release_asset(&latest.assets).is_ok() {
+        return Ok(latest);
+    }
+
+    // Semver tags (e.g. v1.9.6) are often source-only; nightly tags ship whisper-bin-*.zip.
+    let list_url = "https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=40";
+    let releases: Vec<serde_json::Value> = client
+        .get(list_url)
+        .send()
+        .await
+        .map_err(|e| format!("Release-Liste laden fehlgeschlagen: {}", e))?
+        .json()
+        .await
+        .map_err(|e| format!("Release-Liste parsen fehlgeschlagen: {}", e))?;
+
+    for release in releases {
+        let info = whisper_release_from_json(release);
+        if pick_whisper_release_asset(&info.assets).is_ok() {
+            log::info!(
+                "whisper.cpp-Binaries aus Release {} (nicht das leere /latest)",
+                info.tag
+            );
+            return Ok(info);
+        }
+    }
+
+    Err(
+        "Kein whisper.cpp-Release mit passenden vorkompilierten Binaries gefunden (GitHub-Assets leer oder umbenannt)."
+            .into(),
+    )
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub async fn prune_whisper_binaries_keep_models(root: &Path) -> Result<(), String> {
     if !root.exists() {
         return Ok(());
     }
@@ -917,6 +924,9 @@ async fn transcribe_audio_local_inner(
         if let Some((text, _)) = read_whisper_transcript_from_candidates(&candidates).await {
             if !text.is_empty() {
                 log::info!("Whisper lieferte trotz Exit != 0 gültige Ausgabe (z. B. Deprecation-Warnung)");
+                return Ok(text);
+            }
+        }
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
         let exit = output.status.code().unwrap_or(-1);
@@ -977,7 +987,9 @@ async fn transcribe_audio_local_inner(
         return Err("Whisper lieferte leeren Text. Prüfe Audioqualität und Modell.".into());
     }
 
-    {
+    Ok(text)
+}
+
 pub fn managed_whisper_root(data_root: &Path) -> PathBuf {
     data_root.join("whisper")
 }
@@ -1042,52 +1054,6 @@ pub async fn manage_whisper(
                 "installedAsset": manifest.as_ref().map(|m| &m.asset_name),
             }))
         }
-        "check_update" => {
-            let exec_found = detect_whisper(path_str.clone())?
-                .get("execFound")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            if !exec_found {
-                return Ok(serde_json::json!({
-                    "updateAvailable": false,
-                    "installed": false,
-                    "path": path_str,
-                    "reason": "not_installed"
-                }));
-            }
-            let manifest = read_whisper_manifest(&root);
-            let latest = fetch_latest_whisper_release().await?;
-            let installed_tag = manifest.map(|m| m.release_tag);
-            let update_available = installed_tag
-                .as_deref()
-                .map(|t| t != latest.tag.as_str())
-                .unwrap_or(true);
-            Ok(serde_json::json!({
-                "updateAvailable": update_available,
-                "installedRelease": installed_tag,
-                "latestRelease": latest.tag,
-                "path": path_str
-            }))
-        }
-        "update_binaries" => {
-            let exec_found = detect_whisper(path_str.clone())?
-                .get("execFound")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            if !exec_found {
-                download_and_install_whisper(sink.clone(), path_str.clone()).await?;
-            } else {
-                prune_whisper_binaries_keep_models(&root).await?;
-                download_and_install_whisper(sink, path_str.clone()).await?;
-            }
-            let status = detect_whisper(path_str.clone())?;
-            Ok(serde_json::json!({
-                "installed": status.get("found").and_then(|v| v.as_bool()).unwrap_or(false),
-                "path": path_str,
-                "status": status,
-                "installedRelease": read_whisper_manifest(&root).map(|m| m.release_tag),
-            }))
-        }
         "uninstall" => {
             if root.exists() {
                 tokio::fs::remove_dir_all(&root)
@@ -1095,19 +1061,13 @@ pub async fn manage_whisper(
                     .map_err(|e| format!("Deinstallation fehlgeschlagen: {}", e))?;
             }
             Ok(serde_json::json!({
-                "found": false,
                 "installed": false,
-                "path": path_str
+                "found": false,
+                "path": path_str,
             }))
         }
         "install" | "change_model" => {
-            let raw = model_filename.as_deref().unwrap_or("ggml-base.bin");
-            let with_bin = if raw.ends_with(".bin") {
-                raw.to_string()
-            } else {
-                format!("{}.bin", raw)
-            };
-            let model = validate_model_filename(&with_bin)?;
+            let model = validate_model_filename(model_filename.as_deref().unwrap_or("ggml-base.bin"))?;
             let status = detect_whisper(path_str.clone())?;
             let exec_found = status.get("execFound").and_then(|v| v.as_bool()).unwrap_or(false);
             if action == "change_model" && !exec_found {
@@ -1142,7 +1102,7 @@ pub async fn transcribe_audio_local(
 ) -> Result<String, String> {
     let converted = needs_conversion(&audio_path);
     let wav_path = if converted {
-        convert_audio_to_wav(audio_path.clone()).await?
+        convert_audio_to_wav(data_root, audio_path.clone()).await?
     } else {
         audio_path.clone()
     };

@@ -33,14 +33,44 @@ fn store_target(target: PlatformTarget) {
     }
 }
 
-fn restore_target() {
-    let target = INJECT_TARGET.lock().ok().and_then(|g| g.clone());
-    let Some(target) = target else { return };
+fn stored_target_valid() -> bool {
+    let Some(target) = INJECT_TARGET.lock().ok().and_then(|g| g.clone()) else {
+        return false;
+    };
     match target {
         #[cfg(windows)]
-        PlatformTarget::Hwnd(hwnd) => windows::focus_hwnd(hwnd),
+        PlatformTarget::Hwnd(hwnd) => windows::is_valid_hwnd(hwnd) && !windows::is_own_hwnd(hwnd),
         #[cfg(target_os = "macos")]
-        PlatformTarget::Pid(pid) => macos::focus_pid(pid),
+        PlatformTarget::Pid(pid) => pid != macos::own_pid(),
+        #[cfg(not(any(windows, target_os = "macos")))]
+        _ => false,
+    }
+}
+
+fn restore_target() -> bool {
+    let target = INJECT_TARGET.lock().ok().and_then(|g| g.clone());
+    let Some(target) = target else {
+        return false;
+    };
+    match target {
+        #[cfg(windows)]
+        PlatformTarget::Hwnd(hwnd) => {
+            if !windows::is_valid_hwnd(hwnd) || windows::is_own_hwnd(hwnd) {
+                return false;
+            }
+            windows::focus_hwnd(hwnd);
+            true
+        }
+        #[cfg(target_os = "macos")]
+        PlatformTarget::Pid(pid) => {
+            if pid == macos::own_pid() {
+                return false;
+            }
+            macos::focus_pid(pid);
+            true
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        _ => false,
     }
 }
 
@@ -72,6 +102,9 @@ pub fn capture(_app: &tauri::AppHandle) -> Result<(), String> {
 
 /// Gespeichertes Ziel fokussieren und Einfügen-Tastenkombination senden (Clipboard muss gesetzt sein).
 pub fn paste() -> Result<(), String> {
+    if !stored_target_valid() {
+        return Ok(());
+    }
     restore_target();
     std::thread::sleep(std::time::Duration::from_millis(80));
 

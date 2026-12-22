@@ -7,31 +7,39 @@ mod updates;
 fn attach_desktop_plugins<R: tauri::Runtime>(
     builder: tauri::Builder<R>,
 ) -> tauri::Builder<R> {
-    let builder = builder
+    // Updater kommt aus tauri.conf (+ pubkey-Merge in build.rs), nicht doppelt hier registrieren.
+    builder
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build());
-    #[cfg(has_updater_pubkey)]
-    {
-        builder.plugin(
-            tauri_plugin_updater::Builder::new()
-                .pubkey(include_str!("../updater.pub"))
-                .build(),
-        )
-    }
-    #[cfg(not(has_updater_pubkey))]
-    {
-        builder
-    }
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn single_instance_plugin<R: tauri::Runtime>(
+) -> tauri::plugin::TauriPlugin<R> {
+    tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.unminimize();
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+    })
 }
 
 use output_server::{create_state, run_server};
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   let last_result = create_state();
   let last_result_clone = last_result.clone();
 
-  let builder = tauri::Builder::default()
+  #[cfg(not(any(target_os = "android", target_os = "ios")))]
+  let builder = tauri::Builder::default().plugin(single_instance_plugin());
+
+  #[cfg(any(target_os = "android", target_os = "ios"))]
+  let builder = tauri::Builder::default();
+
+  let builder = builder
     .plugin(tauri_plugin_local_transcribe::init())
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_mic_recorder::init())
@@ -51,6 +59,7 @@ pub fn run() {
       commands::convert_audio_to_wav,
       commands::transcribe_audio,
       commands::remove_recording_file_if_safe,
+      commands::check_ffmpeg,
       updates::check_all_updates,
       updates::open_external_url,
     ])

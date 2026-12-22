@@ -40,21 +40,38 @@ def strip_meta(lines: list[str]) -> list[str]:
 
 def extract_inner() -> list[str]:
     body: list[str] = []
-    skip_block = 0
+    started = False
+    skip_state_block = False
+    brace_depth = 0
     for line in leg[1290:1528]:
-        if "last_result" in line or "State<'_, LastResultState>" in line:
-            continue
-        if "let mut state = last_result" in line or "*state = Some(LastResult" in line:
-            skip_block = 2
-            continue
-        if skip_block:
-            skip_block -= 1 if line.strip() in ("}", "};") else 0
-            continue
-        if line.strip().startswith("let base = Path::new"):
+        stripped = line.strip()
+        if stripped.startswith("let base = Path::new"):
+            started = True
             body.append(line)
             continue
-        if body:
-            body.append(line)
+        if not started:
+            continue
+        if "last_result" in line or "LastResultState" in line:
+            continue
+        if "let mut state = last_result" in line:
+            skip_state_block = True
+            brace_depth = 0
+            if body and "trotz Exit" in body[-1]:
+                body.append("                return Ok(text);")
+            continue
+        if skip_state_block:
+            if "return Ok(text)" in line:
+                skip_state_block = False
+            continue
+        if "*state = Some(LastResult" in line or "LastResult {" in line:
+            continue
+        if stripped.startswith("text:") and "whisper_local" in "\n".join(body[-6:]):
+            continue
+        if (stripped.startswith("source:") or stripped.startswith("status:")) and any(
+            "whisper_local" in b for b in body[-8:]
+        ):
+            continue
+        body.append(line)
     return [
         "async fn transcribe_audio_local_inner(",
         "    wav_path: String,",
@@ -218,6 +235,7 @@ for i, l in enumerate(parts):
 parts.extend(slice_lines(validate_start, validate_end))
 parts.append("")
 parts.extend(extract_inner())
+parts.append("")
 parts.append(tail_api.strip())
 
 text = "\n".join(parts)

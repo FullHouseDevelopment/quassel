@@ -29,12 +29,10 @@ pub fn recommend_for_profile(catalog: &Catalog, profile: &HardwareProfile) -> Re
     });
 
     let pick = |m: &CatalogModel, reason: &str| Recommendation {
-        Recommendation {
-            engine_id: m.engine_id.clone(),
-            model_id: m.id.clone(),
-            display_name: m.display_name.clone(),
-            reason: reason.to_string(),
-        }
+        engine_id: m.engine_id.clone(),
+        model_id: m.id.clone(),
+        display_name: m.display_name.clone(),
+        reason: reason.to_string(),
     };
 
     if profile.ram_gb < 8 {

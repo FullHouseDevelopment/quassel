@@ -2,8 +2,9 @@
 name = "tauri-plugin-local-transcribe"
 version = "0.3.0"
 edition = "2021"
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
 description = "Tauri plugin for local-transcribe-core"
+links = "tauri-plugin-local-transcribe"
 
 [build-dependencies]
 tauri-plugin = "2"
@@ -13,4 +14,5 @@ local-transcribe-core = { path = "../local-transcribe-core" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tauri = { version = "2.10.3", features = [] }
+tokio = { version = "1", features = ["sync"] }
 log = "0.4"
