@@ -12,6 +12,10 @@ if errorlevel 1 exit /b 1
 call "%~dp0ensure-nsis.bat"
 if errorlevel 1 exit /b 1
 
+echo [Icons] Aus logo.png ^(Repo-Root^) ...
+call npm run tauri icon -w quassel-desktop -- "%CD%\logo.png"
+if errorlevel 1 exit /b 1
+
 if not exist "apps\quassel-desktop\src-tauri\updater.pub" (
   echo [INFO] Ohne updater.pub: Release-Installer ohne signierte Auto-Updates ^(GitLab-Check im UI bleibt^).
 )
