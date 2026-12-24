@@ -18,6 +18,17 @@ pub struct LocalTranscribeService {
 impl LocalTranscribeService {
     pub fn new(data_root: PathBuf) -> Result<Self, String> {
         std::fs::create_dir_all(&data_root).map_err(|e| e.to_string())?;
+        match crate::legacy_migration::migrate_legacy_whisper_layout(&data_root) {
+            Ok(report) if report.merged_from_legacy || report.removed_legacy_dir => {
+                log::info!(
+                    "Whisper Legacy-Migration: merged={}, removed_legacy={}",
+                    report.merged_from_legacy,
+                    report.removed_legacy_dir
+                );
+            }
+            Ok(_) => {}
+            Err(e) => log::warn!("Whisper Legacy-Migration übersprungen: {}", e),
+        }
         Ok(Self {
             data_root,
             registry: EngineRegistry::default(),

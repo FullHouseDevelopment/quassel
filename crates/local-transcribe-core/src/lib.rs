@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod legacy_migration;
 pub mod ffmpeg_runtime;
 pub mod catalog;
 pub mod engine;

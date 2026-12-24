@@ -59,6 +59,7 @@ export async function installAppUpdate(
     const update = await check()
     if (update?.available) {
       onProgress?.({ component: 'app', stage: 'download', percent: 0 })
+      const isWindows = /Windows/i.test(navigator.userAgent)
       await update.downloadAndInstall(
         (event) => {
           if (event.event === 'Started') {
@@ -69,10 +70,9 @@ export async function installAppUpdate(
             onProgress?.({ component: 'app', stage: 'install', percent: 100 })
           }
         },
-        { restartAfterInstall: true }
+        // Windows: NSIS (passive) beendet/startet die App selbst — kein zweiter Start.
+        { restartAfterInstall: !isWindows }
       )
-      // Windows: passive NSIS startet/beendet die App selbst — relaunch() wäre ein zweiter Start.
-      const isWindows = /Windows/i.test(navigator.userAgent)
       if (!isWindows) {
         await relaunch()
       }

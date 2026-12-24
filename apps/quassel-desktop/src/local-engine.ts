@@ -3,6 +3,15 @@ import { parseModelSelectValue as parseModelSelectValueUi } from 'local-transcri
 
 export const lt = LocalTranscribe.connect()
 
+/** v0.3.2: `%LOCALAPPDATA%/com.quassel.app/whisper` — ab 0.3.3 unter `local-transcribe/whisper`. */
+export function normalizeLegacyWhisperPath(whisperPath: string): string {
+  const trimmed = whisperPath.trim()
+  if (!trimmed) return ''
+  const norm = trimmed.replace(/\\/g, '/').toLowerCase()
+  if (/\/com\.quassel\.app\/whisper\/?$/.test(norm)) return ''
+  return trimmed
+}
+
 export interface LocalSelection {
   local_engine_id: string
   local_model_id: string
@@ -41,10 +50,11 @@ export async function migrateLocalConfig(cfg: {
     cfg.local_model_id ||
     (cfg.whisper_model ? cfg.whisper_model : engine === 'whisper' ? 'ggml-base' : 'parakeet-tdt-0.6b-en-int8')
   const model = normalizeLocalModelId(engine, raw)
+  const whisper_path = normalizeLegacyWhisperPath(cfg.whisper_path)
   return {
     local_engine_id: engine,
     local_model_id: model,
-    whisper_path: cfg.whisper_path,
+    whisper_path,
   }
 }
 

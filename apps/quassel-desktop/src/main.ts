@@ -112,10 +112,24 @@ async function loadConfig(): Promise<Config> {
     cfg[k] = (v ?? defaults[k]) as never
   }
   const merged = { ...defaults, ...cfg } as Config
+  if (
+    !merged.setup_complete &&
+    (merged.transcription_mode === 'api' ||
+      merged.whisper_path ||
+      merged.local_model_id ||
+      merged.locale !== defaults.locale)
+  ) {
+    merged.setup_complete = true
+    void saveConfig({ setup_complete: true })
+  }
   const local = await migrateLocalConfig(merged)
   merged.local_engine_id = local.local_engine_id
   merged.local_model_id = local.local_model_id
   merged.whisper_model = displayModelName(merged.local_engine_id, merged.local_model_id)
+  if (local.whisper_path !== merged.whisper_path) {
+    merged.whisper_path = local.whisper_path
+    void saveConfig({ whisper_path: merged.whisper_path })
+  }
   const rawModel = cfg.local_model_id
   if (rawModel && merged.local_model_id !== rawModel) {
     void saveConfig({
@@ -1307,7 +1321,8 @@ async function runWhisperManage(action: 'install' | 'change_model' | 'uninstall'
       whisper_path: config.whisper_path,
       whisper_model: config.whisper_model,
       local_engine_id: config.local_engine_id,
-      local_model_id: config.local_model_id
+      local_model_id: config.local_model_id,
+      setup_complete: config.setup_complete
     })
     updateWhisperButtons()
   } catch (e) {
