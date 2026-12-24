@@ -3,7 +3,7 @@ setlocal EnableExtensions
 cd /d "%~dp0\.."
 
 echo === Quassel Release-Build (frischer Installer) ===
-echo App: apps\quassel-desktop  —  Version laut tauri.conf.json ^(aktuell 0.3.0^)
+echo App: apps\quassel-desktop  —  Version laut tauri.conf.json
 echo.
 
 call "%~dp0ensure-msvc-env.bat"
@@ -61,5 +61,5 @@ if "%FOUND%"=="0" (
 )
 
 echo.
-echo Diese setup.exe an Freunde geben. In der App: Einstellungen -^> App-Version 0.3.0
+echo Diese setup.exe an Freunde geben. In der App: Einstellungen -^> App-Version pruefen.
 exit /b 0
