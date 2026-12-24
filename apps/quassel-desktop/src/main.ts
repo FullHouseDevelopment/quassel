@@ -1251,7 +1251,12 @@ async function refreshWhisperStatus() {
   }
 }
 
+let whisperManageRunning = false
+let setupRunning = false
+
 async function runWhisperManage(action: 'install' | 'change_model' | 'uninstall') {
+  if (whisperManageRunning) return
+  whisperManageRunning = true
   const locale = getLocale()
   const model = whisperInstallModelSelect.value
   const { engineId: selectEngineId, modelId: selectModelId } = modelIdFromSelectValue(model)
@@ -1309,6 +1314,7 @@ async function runWhisperManage(action: 'install' | 'change_model' | 'uninstall'
     whisperStatusEl.textContent = `✗ ${String(e)}`
     whisperStatusEl.className = 'whisper-status err'
   } finally {
+    whisperManageRunning = false
     hideDownloadProgress('settings')
     updateWhisperButtons()
     void runUpdatesCheck(false)
@@ -1397,6 +1403,8 @@ async function runFirstTimeSetup(): Promise<void> {
 }
 
 async function completeSetup(): Promise<void> {
+  if (setupRunning) return
+  setupRunning = true
   const locale = getLocale()
   const mode = setupTranscriptionMode.value as 'local' | 'api'
   setupContinueBtn.disabled = true
@@ -1439,6 +1447,7 @@ async function completeSetup(): Promise<void> {
     setupStatusEl.textContent = `${t(locale, 'setupError')}: ${String(e)}`
     setupStatusEl.className = 'setup-status err'
   } finally {
+    setupRunning = false
     hideDownloadProgress('setup')
     setupContinueBtn.disabled = false
   }
