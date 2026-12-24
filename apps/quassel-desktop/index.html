@@ -44,7 +44,7 @@
           <input id="direct-insert" type="checkbox" />
           <span data-i18n="directInsert">Direkt einfügen</span>
         </label>
-        <button id="theme-btn" type="button" title="Theme wechseln (Hell/Dunkel)" aria-label="Theme wechseln">☀️</button>
+        <button id="theme-btn" type="button" title="Theme wechseln" aria-label="Theme wechseln">☀️</button>
         <button id="settings-btn" type="button" data-i18n="settings">Einstellungen</button>
       </header>
 
@@ -54,10 +54,37 @@
           <button id="file-btn" type="button" data-i18n="fileTranscribe">Datei transkribieren</button>
         </div>
         <p id="status" class="status">Bereit</p>
-        <div class="result-box">
-          <p id="result" class="result empty">(Leer)</p>
+        <div id="main-translation-progress" class="download-progress hidden">
+          <div class="download-progress-bar"><div id="main-translation-progress-fill" class="progress-fill"></div></div>
+          <span id="main-translation-progress-text" class="download-progress-text"></span>
         </div>
-        <button id="inject-btn" type="button" disabled data-i18n="injectText">Text einfügen</button>
+        <div id="result-split" class="result-split">
+          <section class="result-pane">
+            <div id="original-header" class="result-pane-header hidden">
+              <span class="pane-title" data-i18n="originalLabel">Original</span>
+            </div>
+            <div class="result-box">
+              <p id="result" class="result empty">(Leer)</p>
+            </div>
+          </section>
+          <section id="translation-pane" class="result-pane hidden">
+            <div class="result-pane-header">
+              <span class="pane-title" data-i18n="translationLabel">Übersetzung</span>
+              <select id="translate-source" class="pane-select" data-i18n-title="translateSource" title="Quellsprache"></select>
+              <span class="pane-arrow" aria-hidden="true">→</span>
+              <select id="translate-target" class="pane-select" data-i18n-title="translateTarget" title="Zielsprache"></select>
+              <button id="translation-close" type="button" data-i18n-title="close" title="Schließen" aria-label="Schließen">×</button>
+            </div>
+            <div class="result-box">
+              <p id="translation-result" class="result empty">Noch keine Übersetzung</p>
+            </div>
+            <button id="inject-translation-btn" type="button" class="inject-secondary" disabled data-i18n="injectTranslation">Übersetzung einfügen</button>
+          </section>
+        </div>
+        <div class="result-actions">
+          <button id="translate-btn" type="button" aria-pressed="false" data-i18n="translateText">Übersetzen</button>
+          <button id="inject-btn" type="button" disabled data-i18n="injectText">Text einfügen</button>
+        </div>
       </main>
 
       <aside id="settings-panel" class="hidden">
@@ -66,10 +93,7 @@
           <button id="settings-close" type="button" title="Schließen" aria-label="Schließen">×</button>
         </div>
         <label data-i18n="appLanguage">App-Sprache</label>
-        <select id="locale-select">
-          <option value="de">Deutsch</option>
-          <option value="en">English</option>
-        </select>
+        <select id="locale-select"></select>
         <div id="updates-section" class="updates-section">
           <h3 class="updates-heading" data-i18n="updatesTitle">Updates</h3>
           <p id="app-update-line" class="update-line"></p>
@@ -127,7 +151,7 @@
           </div>
         </div>
         <label data-i18n="callbackUrl">Callback-URL (optional)</label>
-        <input id="callback-url" type="text" placeholder="z.B. http://localhost:9999/receive" />
+        <input id="callback-url" type="text" data-i18n-placeholder="callbackPlaceholder" placeholder="z.B. http://localhost:9999/receive" />
         <label data-i18n="language">Transkriptionssprache</label>
         <select id="language">
           <option value="">Auto</option>
@@ -152,6 +176,20 @@
           <option value="nl">Niederländisch</option>
           <option value="pl">Polnisch</option>
         </select>
+        <label data-i18n="outputLanguage">Ausgabesprache</label>
+        <select id="output-language"></select>
+        <p id="translation-hint" class="settings-hint" data-i18n="translationHint">
+          Mit Übersetzen erscheint die Übersetzung rechts neben dem Original. Für die automatische Übersetzung nach der Aufnahme gesprochene Sprache fest wählen. Empfohlen: Whisper small oder medium.
+        </p>
+        <p id="translation-status" class="whisper-status"></p>
+        <div class="whisper-actions">
+          <button id="translation-install-btn" type="button" class="download-btn" data-i18n="translationInstallBtn">Übersetzungsmodell laden</button>
+          <button id="translation-reload-btn" type="button" class="download-btn" data-i18n="translationReloadBtn" disabled>Übersetzungsmodell neu laden</button>
+        </div>
+        <div id="translation-download-progress" class="download-progress hidden">
+          <div class="download-progress-bar"><div id="translation-progress-fill" class="progress-fill"></div></div>
+          <span id="translation-progress-text" class="download-progress-text"></span>
+        </div>
         <label data-i18n="recordingMode">Aufnahme-Modus</label>
         <select id="recording-mode">
           <option value="toggle" data-i18n-opt="toggleMode">Toggle (drücken = Start/Stop)</option>
@@ -169,7 +207,11 @@
           <p id="hotkey-detect-hint" class="hotkey-detect-hint" hidden></p>
         </div>
         <p id="app-version" class="app-version" aria-live="polite"></p>
-        <button id="settings-save" type="button" data-i18n="save">Speichern</button>
+        <p class="settings-hint" data-i18n="quitAppHint">Schließen (X) blendet nur aus (Tray). Shift+X, Strg+Shift+Q oder „Quassel beenden“ beendet die App.</p>
+        <div class="settings-bottom-actions">
+          <button id="quit-app-btn" type="button" class="download-btn settings-quit-btn" data-i18n="quitAppBtn">Quassel beenden</button>
+          <button id="settings-save" type="button" data-i18n="save">Speichern</button>
+        </div>
       </aside>
     </div>
     <script type="module" src="/src/main.ts"></script>

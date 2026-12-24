@@ -1,6 +1,7 @@
 mod commands;
 mod inject;
 mod output_server;
+mod tray;
 mod updates;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -63,6 +64,9 @@ pub fn run() {
   #[cfg(not(any(target_os = "android", target_os = "ios")))]
   let builder = attach_desktop_plugins(builder);
 
+  #[cfg(not(any(target_os = "android", target_os = "ios")))]
+  let builder = builder.on_window_event(|window, event| tray::on_main_window_event(window, event));
+
   builder
     .manage(last_result)
     .invoke_handler(tauri::generate_handler![
@@ -72,6 +76,7 @@ pub fn run() {
       commands::transcribe_audio,
       commands::remove_recording_file_if_safe,
       commands::check_ffmpeg,
+      commands::quit_app,
       updates::check_all_updates,
       updates::open_external_url,
     ])
@@ -89,6 +94,12 @@ pub fn run() {
 
       #[cfg(windows)]
       apply_quassel_window_icon(app);
+
+      #[cfg(not(any(target_os = "android", target_os = "ios")))]
+      {
+        tray::setup_tray(app)?;
+        tray::register_force_quit_shortcut(app.handle())?;
+      }
 
       Ok(())
     })

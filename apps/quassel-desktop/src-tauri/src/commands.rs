@@ -18,6 +18,12 @@ fn needs_conversion(path: &str) -> bool {
     local_transcribe_core::audio::needs_transcription_prep(path)
 }
 
+/// Beendet den Prozess sofort (ohne auf die Webview zu warten).
+#[tauri::command]
+pub fn quit_app() {
+    crate::tray::force_quit();
+}
+
 /// Löscht eine Aufnahme-Datei nur unter Temp oder App-Daten (Schutz vor beliebigem Pfad).
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[tauri::command]

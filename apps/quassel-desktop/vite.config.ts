@@ -9,6 +9,9 @@ export default defineConfig({
     host: '127.0.0.1',
   },
   envPrefix: ['VITE_', 'TAURI_'],
+  optimizeDeps: {
+    exclude: ['@huggingface/transformers'],
+  },
   build: {
     target: 'es2021',
     minify: !process.env.TAURI_DEBUG ? 'esbuild' : false,

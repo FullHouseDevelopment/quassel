@@ -2,7 +2,15 @@
  * Quassel - Speech-to-Text mit Tauri
  */
 import './style.css'
-import { t, type Locale } from './i18n'
+import {
+  isKnownMessage,
+  isLocale,
+  languageLabel,
+  localeNativeName,
+  LOCALES,
+  t,
+  type Locale
+} from './i18n'
 import {
   checkAllUpdates,
   formatAppUpdateLine,
@@ -10,9 +18,11 @@ import {
   installAppUpdate,
   installWhisperBinaries
 } from './updates'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import { getVersion } from '@tauri-apps/api/app'
 import { listen } from '@tauri-apps/api/event'
+import { LogicalSize } from '@tauri-apps/api/dpi'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   lt,
   migrateLocalConfig,
@@ -38,6 +48,19 @@ import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { register, unregister } from '@tauri-apps/plugin-global-shortcut'
 import { startRecording, stopRecording } from 'tauri-plugin-mic-recorder-api'
 import { Store } from '@tauri-apps/plugin-store'
+import {
+  TRANSLATION_LANGUAGES,
+  detectTranslationLanguage,
+  ensureTranslator,
+  isTranslationLoadCancelled,
+  isTranslationLanguage,
+  reloadTranslator,
+  resolveTranslationSource,
+  translateCompletedText,
+  translateFullText,
+  translationNeeded,
+  type TranslationProgress
+} from './translation'
 
 let store: Store
 
@@ -47,6 +70,7 @@ interface Config {
   callback_url: string
   hotkey: string
   language: string
+  output_language: string
   recording_mode: string
   transcription_mode: string
   whisper_path: string
@@ -54,6 +78,7 @@ interface Config {
   local_engine_id: string
   local_model_id: string
   direct_insert: boolean
+  translate_enabled: boolean
   theme: string
   locale: string
   setup_complete: boolean
@@ -65,6 +90,7 @@ const defaults: Config = {
   callback_url: '',
   hotkey: 'Alt+1',
   language: '',
+  output_language: '',
   recording_mode: 'toggle',
   transcription_mode: 'api',
   whisper_path: '',
@@ -72,6 +98,7 @@ const defaults: Config = {
   local_engine_id: 'whisper',
   local_model_id: 'ggml-base.bin',
   direct_insert: false,
+  translate_enabled: false,
   theme: '',
   locale: 'de',
   setup_complete: false
@@ -138,7 +165,7 @@ let config: Config = { ...defaults }
 let localSelection: LocalSelection = localSelectionFromConfig(config)
 
 function getLocale(): Locale {
-  return (config.locale === 'en' ? 'en' : 'de') as Locale
+  return isLocale(config.locale) ? config.locale : 'de'
 }
 
 let hotkeyDetectActive = false
@@ -152,7 +179,7 @@ function applyHotkeyDetectButtonLabel() {
 }
 
 function applyLocale(locale: Locale) {
-  document.documentElement.lang = locale === 'en' ? 'en' : 'de'
+  document.documentElement.lang = locale
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n')
     if (key) el.textContent = t(locale, key)
@@ -167,18 +194,37 @@ function applyLocale(locale: Locale) {
   })
   document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((el) => {
     const key = el.getAttribute('data-i18n-title')
-    if (key) el.setAttribute('title', t(locale, key))
+    if (key) {
+      el.setAttribute('title', t(locale, key))
+      if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', t(locale, key))
+    }
   })
   const settingsClose = document.getElementById('settings-close')
-  if (settingsClose) settingsClose.setAttribute('title', t(locale, 'close'))
-  if (statusEl.textContent === 'Bereit' || statusEl.textContent === 'Ready') {
+  if (settingsClose) {
+    settingsClose.setAttribute('title', t(locale, 'close'))
+    settingsClose.setAttribute('aria-label', t(locale, 'close'))
+  }
+  if (isKnownMessage(statusEl.textContent, 'ready')) {
     statusEl.textContent = t(locale, 'ready')
   }
-  if (resultEl.classList.contains('empty') && (resultEl.textContent === '(Leer)' || resultEl.textContent === '(Empty)')) {
+  if (resultEl.classList.contains('empty') && isKnownMessage(resultEl.textContent, 'resultEmpty')) {
     resultEl.textContent = t(locale, 'resultEmpty')
+  }
+  if (
+    translationResultEl.classList.contains('empty') &&
+    isKnownMessage(translationResultEl.textContent, 'translationEmpty')
+  ) {
+    translationResultEl.textContent = t(locale, 'translationEmpty')
   }
   updateWhisperButtons()
   applyHotkeyDetectButtonLabel()
+  populateLocaleSelect()
+  populateTranscriptionLanguageSelect()
+  populateOutputLanguageSelect()
+  populateTranslateLanguageSelects()
+  refreshTranslationStatus()
+  updateTranslateButton()
+  applyTheme(config.theme || '')
 }
 let isRecording = false
 let stopRecordingInFlight = false
@@ -187,6 +233,14 @@ let continuousIntervalId: ReturnType<typeof setInterval> | null = null
 let continuousSegmentBusy = false
 const CONTINUOUS_SEGMENT_SECONDS = 8
 const STOP_RECORDING_TIMEOUT_MS = 20_000
+let translationSourceBuffer = ''
+let translationModelReady = false
+let translationLoadRunning = false
+let translationBusy = false
+let translateEnabled = false
+let translationRunId = 0
+let splitSizeBefore: { width: number; height: number } | null = null
+const SPLIT_MIN_WIDTH = 1100
 
 async function waitForContinuousSegmentIdle(maxMs = 30_000): Promise<void> {
   const deadline = Date.now() + maxMs
@@ -212,6 +266,14 @@ function resetRecordButton(): void {
 
 const statusEl = document.getElementById('status')!
 const resultEl = document.getElementById('result')!
+const translationResultEl = document.getElementById('translation-result')!
+const translationPaneEl = document.getElementById('translation-pane')!
+const originalHeaderEl = document.getElementById('original-header')!
+const translateBtn = document.getElementById('translate-btn') as HTMLButtonElement
+const translateSourceInput = document.getElementById('translate-source') as HTMLSelectElement
+const translateTargetInput = document.getElementById('translate-target') as HTMLSelectElement
+const translationCloseBtn = document.getElementById('translation-close') as HTMLButtonElement
+const injectTranslationBtn = document.getElementById('inject-translation-btn') as HTMLButtonElement
 const recordBtn = document.getElementById('record-btn')!
 const fileBtn = document.getElementById('file-btn')!
 const injectBtn = document.getElementById('inject-btn') as HTMLButtonElement
@@ -221,6 +283,17 @@ const settingsCloseBtn = document.getElementById('settings-close')!
 const apiBaseInput = document.getElementById('api-base') as HTMLInputElement
 const callbackInput = document.getElementById('callback-url') as HTMLInputElement
 const languageInput = document.getElementById('language') as HTMLSelectElement
+const outputLanguageInput = document.getElementById('output-language') as HTMLSelectElement
+const translationStatusEl = document.getElementById('translation-status')!
+const translationInstallBtn = document.getElementById('translation-install-btn') as HTMLButtonElement
+const translationReloadBtn = document.getElementById('translation-reload-btn') as HTMLButtonElement
+const quitAppBtn = document.getElementById('quit-app-btn') as HTMLButtonElement
+const translationDownloadProgressEl = document.getElementById('translation-download-progress')!
+const translationProgressFillEl = document.getElementById('translation-progress-fill') as HTMLElement
+const translationProgressTextEl = document.getElementById('translation-progress-text')!
+const mainTranslationProgressEl = document.getElementById('main-translation-progress')!
+const mainTranslationProgressFillEl = document.getElementById('main-translation-progress-fill') as HTMLElement
+const mainTranslationProgressTextEl = document.getElementById('main-translation-progress-text')!
 const hotkeyModInput = document.getElementById('hotkey-mod') as HTMLInputElement
 const hotkeyKeyInput = document.getElementById('hotkey-key') as HTMLInputElement
 const hotkeyBlockEl = document.getElementById('hotkey-block')!
@@ -327,16 +400,424 @@ function setStatus(msg: string, isError = false) {
   statusEl.className = isError ? 'status error' : 'status'
 }
 
+const TRANSCRIPTION_LANGUAGE_CODES = [
+  'de',
+  'en',
+  'zh',
+  'es',
+  'hi',
+  'ar',
+  'pt',
+  'ru',
+  'ja',
+  'fr',
+  'bn',
+  'ko',
+  'vi',
+  'tr',
+  'id',
+  'th',
+  'it',
+  'nl',
+  'pl'
+]
+
+function populateLocaleSelect() {
+  if (!localeSelect) return
+  const current = localeSelect.value || config.locale || 'de'
+  localeSelect.innerHTML = ''
+  for (const code of LOCALES) {
+    const opt = document.createElement('option')
+    opt.value = code
+    opt.textContent = localeNativeName(code)
+    localeSelect.appendChild(opt)
+  }
+  localeSelect.value = isLocale(current) ? current : 'de'
+}
+
+function populateTranscriptionLanguageSelect() {
+  if (!languageInput) return
+  const locale = getLocale()
+  const current = languageInput.value || config.language || ''
+  languageInput.innerHTML = ''
+  const auto = document.createElement('option')
+  auto.value = ''
+  auto.textContent = t(locale, 'languageAuto')
+  languageInput.appendChild(auto)
+  const limited = document.createElement('option')
+  limited.value = 'auto:de,en'
+  limited.textContent = t(locale, 'languageAutoLimited')
+  languageInput.appendChild(limited)
+  for (const code of TRANSCRIPTION_LANGUAGE_CODES) {
+    const opt = document.createElement('option')
+    opt.value = code
+    opt.textContent = languageLabel(code, locale)
+    languageInput.appendChild(opt)
+  }
+  languageInput.value = [...languageInput.options].some((opt) => opt.value === current) ? current : ''
+}
+
+function fillLanguageSelect(select: HTMLSelectElement, current: string, includeEmpty = false) {
+  const locale = getLocale()
+  select.innerHTML = ''
+  if (includeEmpty) {
+    const same = document.createElement('option')
+    same.value = ''
+    same.textContent = t(locale, 'outputLanguageSame')
+    select.appendChild(same)
+  }
+  for (const lang of TRANSLATION_LANGUAGES) {
+    const opt = document.createElement('option')
+    opt.value = lang.code
+    opt.textContent = languageLabel(lang.code, locale)
+    select.appendChild(opt)
+  }
+  if (current && [...select.options].some((opt) => opt.value === current)) {
+    select.value = current
+  }
+}
+
+function populateOutputLanguageSelect() {
+  if (!outputLanguageInput) return
+  const current = outputLanguageInput.value || config.output_language || ''
+  fillLanguageSelect(outputLanguageInput, current, true)
+}
+
+function populateTranslateLanguageSelects() {
+  if (!translateSourceInput || !translateTargetInput) return
+  const source = translateSourceInput.value || defaultTranslateSource()
+  const target = translateTargetInput.value || defaultTranslateTarget(source)
+  fillLanguageSelect(translateSourceInput, source)
+  fillLanguageSelect(translateTargetInput, target)
+}
+
+function refreshTranslationStatus() {
+  if (!translationStatusEl) return
+  const locale = getLocale()
+  translationInstallBtn.disabled = translationModelReady || translationLoadRunning
+  translationReloadBtn.disabled = !translationModelReady || translationLoadRunning
+  translationStatusEl.textContent = translationModelReady
+    ? t(locale, 'translationReady')
+    : t(locale, 'translationMissing')
+}
+
+function showTranslationProgress(progress: TranslationProgress) {
+  const label = progressStageLabel(progress.stage, progress.loaded, progress.total)
+  const width = progress.percent != null ? `${Math.min(100, progress.percent)}%` : '30%'
+  translationDownloadProgressEl.classList.remove('hidden')
+  translationProgressTextEl.textContent = label
+  translationProgressFillEl.style.width = width
+  mainTranslationProgressEl.classList.remove('hidden')
+  mainTranslationProgressTextEl.textContent = label
+  mainTranslationProgressFillEl.style.width = width
+}
+
+function hideTranslationProgress() {
+  translationDownloadProgressEl.classList.add('hidden')
+  translationProgressFillEl.style.width = '0%'
+  translationProgressTextEl.textContent = ''
+  mainTranslationProgressEl.classList.add('hidden')
+  mainTranslationProgressFillEl.style.width = '0%'
+  mainTranslationProgressTextEl.textContent = ''
+}
+
+function currentTranslationSource(): string | null {
+  const engine =
+    config.transcription_mode === 'local' ? config.local_engine_id || 'whisper' : 'whisper'
+  return resolveTranslationSource(config.language, engine)
+}
+
+function panelTranslationSource(): string | null {
+  const selected = translateSourceInput?.value?.trim().toLowerCase() ?? ''
+  if (isTranslationLanguage(selected)) return selected
+  const fromSettings = currentTranslationSource()
+  if (fromSettings) return fromSettings
+  return detectTranslationLanguage(getOriginalText())
+}
+
+function panelTranslationTarget(): string {
+  const selected = translateTargetInput?.value?.trim().toLowerCase() ?? ''
+  if (isTranslationLanguage(selected)) return selected
+  return config.output_language.trim().toLowerCase()
+}
+
+function translationActive(): boolean {
+  if (!translateEnabled) return false
+  return translationNeeded(panelTranslationSource(), panelTranslationTarget())
+}
+
+function updateTranslateButton() {
+  translateBtn.classList.toggle('active', translateEnabled)
+  translateBtn.setAttribute('aria-pressed', String(translateEnabled))
+  translateBtn.disabled = translationBusy && translateEnabled
+}
+
+function assertTranslationReady(): boolean {
+  if (!translateEnabled) return true
+  const locale = getLocale()
+  if (config.transcription_mode === 'local' && (config.local_engine_id || 'whisper') === 'sherpa') {
+    const lang = config.language.trim().toLowerCase()
+    if (lang && lang !== 'en') {
+      setStatus(t(locale, 'translationSherpaOnlyEn'), true)
+      return false
+    }
+  }
+  const source = panelTranslationSource()
+  if (!source) {
+    const raw = config.language.trim()
+    setStatus(
+      t(locale, raw && !raw.startsWith('auto') ? 'translationUnsupportedSource' : 'translationNeedSource'),
+      true
+    )
+    settingsPanel.classList.remove('hidden')
+    return false
+  }
+  return true
+}
+
+async function reloadTranslationModel(): Promise<void> {
+  const locale = getLocale()
+  if (translationLoadRunning) {
+    setStatus(t(locale, 'translationReloadBusy'), true)
+    return
+  }
+  translationModelReady = false
+  refreshTranslationStatus()
+  await runTranslationModelLoad(() =>
+    reloadTranslator((progress) => showTranslationProgress(progress))
+  )
+}
+
+async function loadTranslationModel(): Promise<void> {
+  await runTranslationModelLoad(() =>
+    ensureTranslator((progress) => showTranslationProgress(progress))
+  )
+}
+
+async function runTranslationModelLoad(loader: () => Promise<unknown>): Promise<void> {
+  const locale = getLocale()
+  if (translationLoadRunning) {
+    setStatus(t(locale, 'translationReloadBusy'), true)
+    return
+  }
+  translationLoadRunning = true
+  translationInstallBtn.disabled = true
+  translationReloadBtn.disabled = true
+  setStatus(t(locale, 'translationLoading'))
+  try {
+    await loader()
+    translationModelReady = true
+    hideTranslationProgress()
+    refreshTranslationStatus()
+    setStatus(t(locale, 'translationReady'))
+  } catch (e) {
+    if (isTranslationLoadCancelled(e)) {
+      hideTranslationProgress()
+      refreshTranslationStatus()
+      return
+    }
+    translationModelReady = false
+    hideTranslationProgress()
+    refreshTranslationStatus()
+    setStatus(String(e), true)
+    throw e
+  } finally {
+    translationLoadRunning = false
+    refreshTranslationStatus()
+  }
+}
+
+async function applyTranslationIfNeeded(
+  sourceText: string,
+  flush: boolean
+): Promise<string> {
+  if (!translationActive()) return sourceText
+  const source = panelTranslationSource()
+  const target = panelTranslationTarget()
+  if (!source || !target) return sourceText
+  translationSourceBuffer = `${translationSourceBuffer} ${sourceText}`.trim()
+  if (!translationSourceBuffer) return ''
+  setStatus(t(getLocale(), translationModelReady ? 'translationWorking' : 'translationLoading'))
+  const { translated, rest } = await translateCompletedText(
+    translationSourceBuffer,
+    flush,
+    source,
+    target,
+    (progress) => showTranslationProgress(progress)
+  )
+  translationModelReady = true
+  hideTranslationProgress()
+  refreshTranslationStatus()
+  translationSourceBuffer = rest
+  return translated
+}
+
 function setResult(text: string) {
   resultEl.textContent = text || t(getLocale(), 'resultEmpty')
   resultEl.classList.toggle('empty', !text)
   injectBtn.disabled = !text
+  updateTranslateButton()
+}
+
+function getOriginalText(): string {
+  return resultHasTranscript() ? (resultEl.textContent ?? '').trim() : ''
 }
 
 function resultHasTranscript(): boolean {
-  const empty = t(getLocale(), 'resultEmpty')
   const cur = (resultEl.textContent ?? '').trim()
-  return cur.length > 0 && cur !== empty && cur !== '(Leer)' && cur !== '(Empty)'
+  return cur.length > 0 && !isKnownMessage(cur, 'resultEmpty')
+}
+
+function translationHasText(): boolean {
+  const cur = (translationResultEl.textContent ?? '').trim()
+  return cur.length > 0 && !isKnownMessage(cur, 'translationEmpty')
+}
+
+function setTranslationResult(text: string) {
+  translationResultEl.textContent = text || t(getLocale(), 'translationEmpty')
+  translationResultEl.classList.toggle('empty', !text)
+  injectTranslationBtn.disabled = !text
+}
+
+function clearTranslationResult() {
+  setTranslationResult('')
+}
+
+function defaultTranslateSource(): string {
+  const fromSettings = currentTranslationSource()
+  if (fromSettings) return fromSettings
+  const detected = detectTranslationLanguage(getOriginalText())
+  if (detected) return detected
+  const raw = config.language.trim().toLowerCase()
+  if (isTranslationLanguage(raw)) return raw
+  return getLocale()
+}
+
+function defaultTranslateTarget(source: string): string {
+  const configured = config.output_language.trim().toLowerCase()
+  if (configured && isTranslationLanguage(configured) && configured !== source) return configured
+  return source === 'en' ? 'de' : 'en'
+}
+
+function translationSplitOpen(): boolean {
+  return !translationPaneEl.classList.contains('hidden')
+}
+
+async function resizeForSplit(open: boolean) {
+  try {
+    const win = getCurrentWindow()
+    const factor = await win.scaleFactor()
+    const logical = (await win.innerSize()).toLogical(factor)
+    if (open) {
+      if (!splitSizeBefore) splitSizeBefore = { width: logical.width, height: logical.height }
+      if (logical.width < SPLIT_MIN_WIDTH) {
+        await win.setSize(new LogicalSize(SPLIT_MIN_WIDTH, logical.height))
+      }
+    } else if (splitSizeBefore) {
+      await win.setSize(new LogicalSize(splitSizeBefore.width, splitSizeBefore.height))
+      splitSizeBefore = null
+    }
+  } catch {
+    /* Browser-Vorschau ohne Tauri-Fenster */
+  }
+}
+
+async function openTranslationSplit() {
+  const wasOpen = translationSplitOpen()
+  originalHeaderEl.classList.remove('hidden')
+  translationPaneEl.classList.remove('hidden')
+  if (!wasOpen) {
+    const source = defaultTranslateSource()
+    fillLanguageSelect(translateSourceInput, source)
+    fillLanguageSelect(translateTargetInput, defaultTranslateTarget(source))
+  } else {
+    populateTranslateLanguageSelects()
+  }
+  await resizeForSplit(true)
+}
+
+async function closeTranslationSplit() {
+  translationPaneEl.classList.add('hidden')
+  originalHeaderEl.classList.add('hidden')
+  await resizeForSplit(false)
+}
+
+function appendTranslationResult(chunk: string, append: boolean) {
+  const existing = append && translationHasText() ? (translationResultEl.textContent ?? '').trim() : ''
+  setTranslationResult(existing ? `${existing} ${chunk}`.trim() : chunk)
+}
+
+async function translateCurrentText() {
+  if (!translateEnabled) return
+  const text = getOriginalText()
+  const locale = getLocale()
+  if (!text) {
+    setStatus(t(locale, 'ready'))
+    return
+  }
+  const runId = ++translationRunId
+  translationBusy = true
+  updateTranslateButton()
+  await openTranslationSplit()
+  const source = translateSourceInput.value || defaultTranslateSource()
+  const target = translateTargetInput.value || defaultTranslateTarget(source)
+  if (!isTranslationLanguage(source) || !isTranslationLanguage(target)) {
+    translationBusy = false
+    updateTranslateButton()
+    setStatus(t(locale, 'translationUnsupportedSource'), true)
+    return
+  }
+  if (source === target) {
+    translationBusy = false
+    updateTranslateButton()
+    setStatus(t(locale, 'translationSameLanguage'), true)
+    return
+  }
+  setTranslationResult('')
+  setStatus(t(locale, translationModelReady ? 'translationWorking' : 'translationLoading'))
+  try {
+    const translated = await translateFullText(text, source, target, (progress) =>
+      showTranslationProgress(progress)
+    )
+    if (runId !== translationRunId || !translateEnabled) return
+    translationModelReady = true
+    hideTranslationProgress()
+    refreshTranslationStatus()
+    setTranslationResult(translated)
+    setStatus(t(locale, 'ready'))
+  } catch (e) {
+    if (runId !== translationRunId || !translateEnabled) return
+    translationModelReady = false
+    hideTranslationProgress()
+    refreshTranslationStatus()
+    setStatus(String(e), true)
+  } finally {
+    if (runId === translationRunId) {
+      translationBusy = false
+      updateTranslateButton()
+    }
+  }
+}
+
+async function setTranslateEnabled(on: boolean) {
+  translateEnabled = on
+  config.translate_enabled = on
+  updateTranslateButton()
+  void saveConfig({ translate_enabled: on })
+  if (!on) {
+    translationRunId++
+    translationBusy = false
+    translationSourceBuffer = ''
+    hideTranslationProgress()
+    updateTranslateButton()
+    await closeTranslationSplit()
+    setStatus(t(getLocale(), 'ready'))
+    return
+  }
+  await openTranslationSplit()
+  if (resultHasTranscript()) {
+    await translateCurrentText()
+  }
 }
 
 async function ensureWhisperReady(): Promise<boolean> {
@@ -422,10 +903,12 @@ async function runUpdatesCheck(showStatus = false): Promise<void> {
 async function doTranscribe(
   wavPath: string,
   append = false,
-  deleteRecordingAfter = false
+  deleteRecordingAfter = false,
+  flushTranslation = true
 ): Promise<string> {
   if (!(await ensureWhisperReady())) return ''
-  setStatus('Transkribiere...')
+  if (!assertTranslationReady()) return ''
+  setStatus(t(getLocale(), 'transcribing'))
   const transcribeMeta =
     config.transcription_mode === 'local'
       ? {
@@ -464,20 +947,38 @@ async function doTranscribe(
       zeichen: text.length,
       vorschau: text.length ? text.slice(0, 120) : ''
     })
-    const existing = resultHasTranscript() ? (resultEl.textContent ?? '').trim() : ''
-    const combined = append && existing ? `${existing} ${text}`.trim() : text
-    setResult(combined)
-    setStatus(append ? 'Segment fertig' : 'Fertig')
-    if (config.direct_insert && text) {
-      try {
-        await writeText(text)
-        await invoke('inject_text', { text: text })
-        setStatus(append ? 'Segment eingefügt' : 'Eingefügt')
-      } catch (e) {
-        setStatus(`Einfügen fehlgeschlagen: ${e}`, true)
+    if (!append) {
+      translationSourceBuffer = ''
+      clearTranslationResult()
+    }
+    const originalExisting = append ? getOriginalText() : ''
+    const originalCombined = originalExisting ? `${originalExisting} ${text}`.trim() : text.trim()
+    setResult(originalCombined)
+
+    let insertText = text.trim()
+    if (translationActive()) {
+      const translatedChunk = await applyTranslationIfNeeded(text, flushTranslation)
+      if (translatedChunk) {
+        await openTranslationSplit()
+        appendTranslationResult(translatedChunk, append)
+        insertText = translatedChunk
+      } else if (translationSourceBuffer) {
+        await openTranslationSplit()
+        setStatus(t(getLocale(), 'translationPending'))
+        return ''
       }
     }
-    return text
+    setStatus(t(getLocale(), append ? 'segmentDone' : 'done'))
+    if (config.direct_insert && insertText) {
+      try {
+        await writeText(insertText)
+        await invoke('inject_text', { text: insertText })
+        setStatus(t(getLocale(), append ? 'segmentInserted' : 'inserted'))
+      } catch (e) {
+        setStatus(t(getLocale(), 'insertFailed').replace('{error}', String(e)), true)
+      }
+    }
+    return insertText
   } catch (e) {
     console.error('[Quassel] Transkription fehlgeschlagen', e, transcribeMeta)
     const msg = String(e)
@@ -509,21 +1010,23 @@ async function handleStartRecording() {
     await captureInjectTargetForRecording()
     await startRecording()
     isRecording = true
+    translationSourceBuffer = ''
     recordBtn.classList.add('recording')
     recordBtn.textContent = t(getLocale(), 'stop')
     const mode = config.recording_mode || 'toggle'
     if (mode === 'continuous') {
       setResult('')
-      setStatus('Continuous: Aufnahme läuft...')
+      clearTranslationResult()
+      setStatus(t(getLocale(), 'continuousRecording'))
       continuousIntervalId = setInterval(async () => {
         if (!isRecording || continuousSegmentBusy || stopRecordingInFlight) return
         continuousSegmentBusy = true
         try {
           const path = await stopRecordingSafe()
-          if (path) await doTranscribe(path, true, true)
+          if (path) await doTranscribe(path, true, true, false)
           if (!isRecording) return
           await startRecording()
-          setStatus('Continuous: Aufnahme läuft...')
+          setStatus(t(getLocale(), 'continuousRecording'))
         } catch (e) {
           if (continuousIntervalId) clearInterval(continuousIntervalId)
           continuousIntervalId = null
@@ -535,7 +1038,7 @@ async function handleStartRecording() {
         }
       }, CONTINUOUS_SEGMENT_SECONDS * 1000)
     } else {
-      setStatus('Aufnahme läuft...')
+      setStatus(t(getLocale(), 'recording'))
     }
   } catch (e) {
     setStatus(String(e), true)
@@ -551,14 +1054,25 @@ async function handleStopRecording() {
     continuousIntervalId = null
   }
   resetRecordButton()
-  setStatus('Stoppe...')
+  setStatus(t(getLocale(), 'stopping'))
   try {
     await waitForContinuousSegmentIdle()
     const path = await stopRecordingSafe()
     if (path) {
-      await doTranscribe(path, true, true)
+      await doTranscribe(path, true, true, true)
+    } else if (translationActive() && translationSourceBuffer) {
+      const flushed = await applyTranslationIfNeeded('', true)
+      if (flushed) {
+        await openTranslationSplit()
+        appendTranslationResult(flushed, true)
+        if (config.direct_insert) {
+          await writeText(flushed)
+          await invoke('inject_text', { text: flushed })
+        }
+      }
+      setStatus(t(getLocale(), 'done'))
     } else {
-      setStatus('Keine Aufnahme', true)
+      setStatus(t(getLocale(), 'noRecording'), true)
     }
   } catch (e) {
     const msg = String(e)
@@ -590,7 +1104,9 @@ fileBtn.addEventListener('click', async () => {
     ]
   })
   if (selected && typeof selected === 'string') {
-    await doTranscribe(selected)
+    translationSourceBuffer = ''
+    clearTranslationResult()
+    await doTranscribe(selected, false, false, true)
   }
 })
 
@@ -729,7 +1245,7 @@ async function refreshWhisperStatus() {
     void runUpdatesCheck(false)
   } catch {
     whisperInstalled = false
-    whisperStatusEl.textContent = '✗ Status konnte nicht geladen werden'
+    whisperStatusEl.textContent = `✗ ${t(getLocale(), 'statusLoadFailed')}`
     whisperStatusEl.className = 'whisper-status err'
     updateWhisperButtons()
   }
@@ -760,7 +1276,7 @@ async function runWhisperManage(action: 'install' | 'change_model' | 'uninstall'
       whisperInstalled = false
     } else {
       const manageAction = whisperInstalled ? 'change_model' : 'install'
-      whisperStatusEl.textContent = manageAction === 'install' ? 'Installation läuft...' : 'Modell wird gewechselt...'
+      whisperStatusEl.textContent = t(getLocale(), manageAction === 'install' ? 'installing' : 'changingModel')
       config.local_engine_id = selectEngineId
       config.local_model_id = selectModelId
       localSelection = localSelectionFromConfig(config)
@@ -932,19 +1448,56 @@ setupContinueBtn.addEventListener('click', () => {
   void completeSetup()
 })
 
-injectBtn.addEventListener('click', async () => {
-  const text = resultEl.textContent
-  if (!text || text === '(Leer)') return
+async function injectPlainText(text: string, okStatus: string) {
   try {
     await writeText(text)
     await invoke('inject_text', { text })
-    setStatus('Text eingefügt')
+    setStatus(okStatus)
   } catch (e) {
     setStatus(String(e), true)
+  }
+}
+
+injectBtn.addEventListener('click', async () => {
+  const text = getOriginalText()
+  if (!text) return
+  await injectPlainText(text, t(getLocale(), 'textInserted'))
+})
+
+injectTranslationBtn.addEventListener('click', async () => {
+  if (!translationHasText()) return
+  const text = (translationResultEl.textContent ?? '').trim()
+  await injectPlainText(text, t(getLocale(), 'injectTranslation'))
+})
+
+translateBtn.addEventListener('click', () => {
+  void setTranslateEnabled(!translateEnabled)
+})
+
+translationCloseBtn.addEventListener('click', () => {
+  void setTranslateEnabled(false)
+})
+
+translateSourceInput.addEventListener('change', () => {
+  if (translateEnabled && resultHasTranscript() && !translationBusy) {
+    void translateCurrentText()
+  }
+})
+
+translateTargetInput.addEventListener('change', () => {
+  if (translateEnabled && resultHasTranscript() && !translationBusy) {
+    void translateCurrentText()
   }
 })
 
 themeBtn.addEventListener('click', cycleTheme)
+
+function closeSettingsPanel() {
+  if (settingsPanel.classList.contains('hidden')) return
+  if (hotkeyDetectActive) stopHotkeyDetect(false)
+  settingsPanel.classList.add('hidden')
+  applyAndSaveSettings().catch((e) => console.warn('Settings save:', e))
+}
 
 settingsBtn.addEventListener('click', () => {
   const opening = settingsPanel.classList.contains('hidden')
@@ -955,9 +1508,15 @@ settingsBtn.addEventListener('click', () => {
 })
 
 settingsCloseBtn.addEventListener('click', () => {
-  if (hotkeyDetectActive) stopHotkeyDetect(false)
-  settingsPanel.classList.add('hidden')
-  applyAndSaveSettings().catch((e) => console.warn('Settings save:', e))
+  closeSettingsPanel()
+})
+
+document.addEventListener('pointerdown', (event) => {
+  if (settingsPanel.classList.contains('hidden')) return
+  const target = event.target
+  if (!(target instanceof Node)) return
+  if (settingsPanel.contains(target) || settingsBtn.contains(target)) return
+  closeSettingsPanel()
 })
 
 function applyTheme(theme: string) {
@@ -969,7 +1528,9 @@ function applyTheme(theme: string) {
   }
   const isDark = theme === 'dark' || (theme === '' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   themeBtn.textContent = isDark ? '☀️' : '🌙'
-  themeBtn.title = isDark ? 'Zu Hell wechseln' : 'Zu Dunkel wechseln'
+  const themeTitle = t(getLocale(), isDark ? 'themeToLight' : 'themeToDark')
+  themeBtn.title = themeTitle
+  themeBtn.setAttribute('aria-label', themeTitle)
 }
 
 function cycleTheme() {
@@ -989,14 +1550,16 @@ async function applyAndSaveSettings() {
     api_base: apiBaseInput.value.trim() || defaults.api_base,
     callback_url: callbackInput.value.trim(),
     language: languageInput.value.trim(),
+    output_language: outputLanguageInput.value.trim(),
     hotkey: readHotkeyFromInputs() || defaults.hotkey,
     transcription_mode: transcriptionModeSelect.value,
     recording_mode: recordingModeSelect.value,
     whisper_path: config.whisper_path,
     whisper_model: config.whisper_model,
     direct_insert: directInsertCheckbox.checked,
+    translate_enabled: translateEnabled,
     theme,
-    locale: locale === 'en' ? 'en' : 'de'
+    locale: isLocale(locale) ? locale : 'de'
   }
   applyTheme(config.theme)
   applyLocale(getLocale())
@@ -1022,9 +1585,9 @@ async function applyAndSaveSettings() {
           }
         }
       })
-      setStatus(`Hotkey: ${currentHotkey}`)
+      setStatus(t(getLocale(), 'hotkeyStatus').replace('{hotkey}', currentHotkey))
     } catch (e) {
-      setStatus(`Hotkey-Fehler: ${e}`, true)
+      setStatus(t(getLocale(), 'hotkeyError').replace('{error}', String(e)), true)
     }
   }
 }
@@ -1150,9 +1713,26 @@ for (const el of [apiBaseInput, callbackInput]) {
   el.addEventListener('change', () => applyAndSaveSettings())
   el.addEventListener('blur', () => applyAndSaveSettings())
 }
-for (const el of [languageInput, transcriptionModeSelect, recordingModeSelect, directInsertCheckbox]) {
+for (const el of [languageInput, outputLanguageInput, transcriptionModeSelect, recordingModeSelect, directInsertCheckbox]) {
   el.addEventListener('change', () => applyAndSaveSettings())
 }
+translationInstallBtn.addEventListener('click', () => {
+  void loadTranslationModel()
+})
+translationReloadBtn.addEventListener('click', () => {
+  void reloadTranslationModel()
+})
+function requestQuitApp(): void {
+  if (!isTauri()) {
+    window.close()
+    return
+  }
+  void invoke('quit_app')
+}
+
+quitAppBtn.addEventListener('click', () => {
+  requestQuitApp()
+})
 if (themeSelect) themeSelect.addEventListener('change', () => applyAndSaveSettings())
 if (localeSelect) localeSelect.addEventListener('change', () => applyAndSaveSettings())
 
@@ -1179,6 +1759,16 @@ async function init() {
   apiBaseInput.value = config.api_base
   callbackInput.value = config.callback_url
   languageInput.value = config.language
+  populateOutputLanguageSelect()
+  outputLanguageInput.value = config.output_language
+  populateTranslateLanguageSelects()
+  refreshTranslationStatus()
+  setTranslationResult('')
+  translateEnabled = !!config.translate_enabled
+  updateTranslateButton()
+  if (translateEnabled) {
+    void openTranslationSplit()
+  }
   applyHotkeyToInputs(config.hotkey)
   directInsertCheckbox.checked = config.direct_insert
   transcriptionModeSelect.value = config.transcription_mode
@@ -1251,10 +1841,10 @@ async function registerAppHotkey() {
           }
         }
       })
-      setStatus(`${t(getLocale(), 'ready')} (Hotkey: ${config.hotkey})`)
+      setStatus(t(getLocale(), 'hotkeyReady').replace('{hotkey}', config.hotkey))
     } catch (e) {
       console.warn('Hotkey:', e)
-      setStatus(`${t(getLocale(), 'ready')} (Hotkey nicht registriert)`)
+      setStatus(t(getLocale(), 'hotkeyNotRegistered'))
     }
   } else {
     setStatus(t(getLocale(), 'ready'))

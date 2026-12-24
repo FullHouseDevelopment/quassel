@@ -1,177 +1,77 @@
 /** UI-Übersetzungen – zentrale Stelle für alle sprachabhängigen Texte */
-export type Locale = 'de' | 'en'
+import { TRANSLATION_LANGUAGES } from './translation'
+import de from './locales/de'
+import en from './locales/en'
+import zh from './locales/zh'
+import es from './locales/es'
+import fr from './locales/fr'
+import it from './locales/it'
+import pt from './locales/pt'
+import nl from './locales/nl'
+import pl from './locales/pl'
+import ru from './locales/ru'
+import ja from './locales/ja'
+import ko from './locales/ko'
+import tr from './locales/tr'
+import id from './locales/id'
+import vi from './locales/vi'
 
-export const strings: Record<Locale, Record<string, string>> = {
-  de: {
-    directInsert: 'Direkt einfügen',
-    settings: 'Einstellungen',
-    record: 'Aufnahme',
-    fileTranscribe: 'Datei transkribieren',
-    resultEmpty: '(Leer)',
-    injectText: 'Text einfügen',
-    settingsTitle: 'Einstellungen',
-    close: 'Schließen',
-    appLanguage: 'App-Sprache',
-    design: 'Design',
-    themeSystem: 'System (automatisch)',
-    themeLight: 'Hell',
-    themeDark: 'Dunkel',
-    transcription: 'Transkription',
-    apiRemote: 'Remote-API (Server)',
-    local: 'Lokal (Whisper / Sherpa)',
-    localModelLabel: 'Lokales Modell',
-    systemCheckTitle: 'System-Check',
-    systemCheckRam: 'RAM',
-    systemCheckCpu: 'CPU-Kerne',
-    systemCheckOs: 'System',
-    systemCheckFfmpegOk: 'ffmpeg: im App-Ordner bereit',
-    systemCheckFfmpegMissing: 'ffmpeg: wird bei lokaler Installation automatisch geladen',
-    systemCheckFfmpegUnknown: 'ffmpeg: Prüfung fehlgeschlagen',
-    systemCheckRecommended: 'Empfehlung',
-    systemCheckLowRam: 'Wenig RAM — kleineres Modell oder API-Modus erwägen.',
-    modelCompareName: 'Modell',
-    modelCompareSpeed: 'Speed',
-    modelCompareQuality: 'Qualität',
-    modelCompareSize: 'Größe',
-    setupInstallingLocal: 'Lokale Engine wird installiert…',
-    apiServerLabel: 'Transkriptions-Server (API Base)',
-    whisperModelLabel: 'Whisper-Modell',
-    whisperInstallBtn: 'Installieren',
-    whisperChangeBtn: 'Modell ändern',
-    whisperUninstallBtn: 'Deinstallieren',
-    whisperNotInstalled: 'Nicht installiert',
-    engineNameWhisper: 'Whisper',
-    engineNameSherpa: 'Sherpa / Parakeet',
-    localEngineInstalled: '✓ {engine}: {model}',
-    localEngineMissing: '{engine}: nicht installiert',
-    localEnginePartial: '{engine}: Runtime da, Modell fehlt',
-    localUninstallConfirm:
-      '{engine} wirklich deinstallieren? Runtime und alle Modelle werden aus dem App-Ordner entfernt.',
-    localUninstalling: 'Deinstalliere…',
-    whisperUpdateBtn: 'Whisper aktualisieren',
-    updatesTitle: 'Updates',
-    updatesCheckBtn: 'Updates prüfen',
-    updateApp: 'Quassel',
-    updateAppInstallBtn: 'App aktualisieren',
-    updateAppAvailable: 'Quassel {current} → {latest} verfügbar',
-    updateAppCurrent: 'Quassel {current} (neueste: {latest})',
-    updateWhisperMissing: 'Whisper: nicht installiert (nur bei lokaler Transkription)',
-    updateWhisperAvailable: 'whisper.cpp {installed} → {latest}',
-    updateWhisperCurrent: 'whisper.cpp aktuell ({version})',
-    setupTitle: 'Willkommen bei Quassel',
-    setupLead: 'Kurz einrichten – danach kannst du sofort transkribieren.',
-    setupContinue: 'Weiter',
-    setupInstalling: 'Whisper wird installiert…',
-    setupApiHint: 'Server-URL kannst du später in den Einstellungen ändern.',
-    appVersion: 'App-Version {version}',
-    setupError: 'Einrichtung fehlgeschlagen',
-    progressRelease: 'Release-Infos…',
-    progressDownload: 'Download…',
-    progressExtract: 'Entpacken…',
-    progressSave: 'Speichern…',
-    callbackUrl: 'Callback-URL (optional)',
-    language: 'Transkriptionssprache',
-    recordingMode: 'Aufnahme-Modus',
-    toggleMode: 'Toggle (drücken = Start/Stop)',
-    pushToTalk: 'Push-to-Talk (halten = Aufnahme)',
-    continuous: 'Continuous (Segmente anhängen, ~8s)',
-    hotkey: 'Hotkey',
-    hotkeyModPlaceholder: 'Modifier (z. B. Alt)',
-    hotkeyKeyPlaceholder: 'Taste (z. B. 1)',
-    hotkeyDetectStart: 'Erkennen',
-    hotkeyDetectStop: 'Fertig',
-    hotkeyDetectHint: 'Tastenkombination drücken, dann „Fertig“',
-    save: 'Speichern',
-    ready: 'Bereit',
-    selectFolder: 'Ordner wählen',
-    stop: 'Stop'
-  },
-  en: {
-    directInsert: 'Direct insert',
-    settings: 'Settings',
-    record: 'Record',
-    fileTranscribe: 'Transcribe file',
-    resultEmpty: '(Empty)',
-    injectText: 'Insert text',
-    settingsTitle: 'Settings',
-    close: 'Close',
-    appLanguage: 'App language',
-    design: 'Theme',
-    themeSystem: 'System (automatic)',
-    themeLight: 'Light',
-    themeDark: 'Dark',
-    transcription: 'Transcription',
-    apiRemote: 'Remote API (Server)',
-    local: 'Local (Whisper / Sherpa)',
-    localModelLabel: 'Local model',
-    systemCheckTitle: 'System check',
-    systemCheckRam: 'RAM',
-    systemCheckCpu: 'CPU cores',
-    systemCheckOs: 'OS',
-    systemCheckFfmpegOk: 'ffmpeg: ready in app folder',
-    systemCheckFfmpegMissing: 'ffmpeg: installed automatically with local engine setup',
-    systemCheckFfmpegUnknown: 'ffmpeg: check failed',
-    systemCheckRecommended: 'Recommended',
-    systemCheckLowRam: 'Low RAM — consider a smaller model or API mode.',
-    modelCompareName: 'Model',
-    modelCompareSpeed: 'Speed',
-    modelCompareQuality: 'Quality',
-    modelCompareSize: 'Size',
-    setupInstallingLocal: 'Installing local engine…',
-    apiServerLabel: 'Transcription Server (API Base)',
-    whisperModelLabel: 'Whisper model',
-    whisperInstallBtn: 'Install',
-    whisperChangeBtn: 'Change model',
-    whisperUninstallBtn: 'Uninstall',
-    whisperNotInstalled: 'Not installed',
-    engineNameWhisper: 'Whisper',
-    engineNameSherpa: 'Sherpa / Parakeet',
-    localEngineInstalled: '✓ {engine}: {model}',
-    localEngineMissing: '{engine}: not installed',
-    localEnginePartial: '{engine}: runtime present, model missing',
-    localUninstallConfirm:
-      'Uninstall {engine}? Runtime and all models will be removed from the app folder.',
-    localUninstalling: 'Uninstalling…',
-    whisperUpdateBtn: 'Update Whisper',
-    updatesTitle: 'Updates',
-    updatesCheckBtn: 'Check for updates',
-    updateApp: 'Quassel',
-    updateAppInstallBtn: 'Update app',
-    updateAppAvailable: 'Quassel {current} → {latest} available',
-    updateAppCurrent: 'Quassel {current} (latest: {latest})',
-    updateWhisperMissing: 'Whisper: not installed (local transcription only)',
-    updateWhisperAvailable: 'whisper.cpp {installed} → {latest}',
-    updateWhisperCurrent: 'whisper.cpp up to date ({version})',
-    setupTitle: 'Welcome to Quassel',
-    setupLead: 'Quick setup — then you can transcribe right away.',
-    setupContinue: 'Continue',
-    setupInstalling: 'Installing Whisper…',
-    setupApiHint: 'You can change the server URL later in settings.',
-    appVersion: 'App version {version}',
-    setupError: 'Setup failed',
-    progressRelease: 'Fetching release info…',
-    progressDownload: 'Downloading…',
-    progressExtract: 'Extracting…',
-    progressSave: 'Saving…',
-    callbackUrl: 'Callback URL (optional)',
-    language: 'Transcription language',
-    recordingMode: 'Recording mode',
-    toggleMode: 'Toggle (press = Start/Stop)',
-    pushToTalk: 'Push-to-Talk (hold = record)',
-    continuous: 'Continuous (append segments, ~8s)',
-    hotkey: 'Hotkey',
-    hotkeyModPlaceholder: 'Modifier (e.g. Alt)',
-    hotkeyKeyPlaceholder: 'Key (e.g. 1)',
-    hotkeyDetectStart: 'Detect',
-    hotkeyDetectStop: 'Done',
-    hotkeyDetectHint: 'Press your shortcut, then click Done',
-    save: 'Save',
-    ready: 'Ready',
-    selectFolder: 'Select folder',
-    stop: 'Stop'
-  }
+export type Locale = (typeof TRANSLATION_LANGUAGES)[number]['code']
+export type MessageKey = keyof typeof de
+
+export const LOCALES: Locale[] = TRANSLATION_LANGUAGES.map((lang) => lang.code)
+
+export const strings: Record<Locale, Record<MessageKey, string>> = {
+  de,
+  en,
+  zh,
+  es,
+  fr,
+  it,
+  pt,
+  nl,
+  pl,
+  ru,
+  ja,
+  ko,
+  tr,
+  id,
+  vi
+}
+
+export function isLocale(value: string): value is Locale {
+  return (LOCALES as string[]).includes(value)
 }
 
 export function t(locale: Locale, key: string): string {
-  return strings[locale]?.[key] ?? strings.de[key] ?? key
+  const typed = key as MessageKey
+  return strings[locale]?.[typed] ?? strings.de[typed] ?? key
+}
+
+export function isKnownMessage(text: string | null | undefined, key: MessageKey): boolean {
+  const value = (text ?? '').trim()
+  if (!value) return false
+  return LOCALES.some((locale) => strings[locale][key] === value)
+}
+
+/** Sprachnamen in der aktuellen UI-Sprache. */
+export function languageLabel(code: string, locale: Locale): string {
+  try {
+    const name = new Intl.DisplayNames([locale], { type: 'language' }).of(code)
+    if (name) return name
+  } catch {
+    /* Fallback unten */
+  }
+  return code
+}
+
+/** Eigenname einer App-Sprache, z. B. Deutsch, 日本語. */
+export function localeNativeName(locale: Locale): string {
+  try {
+    const name = new Intl.DisplayNames([locale], { type: 'language' }).of(locale)
+    if (name) return name.charAt(0).toUpperCase() + name.slice(1)
+  } catch {
+    /* Fallback unten */
+  }
+  return locale
 }

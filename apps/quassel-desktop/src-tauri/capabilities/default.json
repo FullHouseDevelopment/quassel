@@ -7,6 +7,8 @@
   ],
   "permissions": [
     "core:default",
+    "core:app:allow-exit",
+    "core:window:allow-set-size",
     "global-shortcut:default",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
@@ -20,6 +22,7 @@
     "mic-recorder:default",
     "updater:default",
     "process:default",
+    "process:allow-exit",
     "local-transcribe:default"
   ]
 }
