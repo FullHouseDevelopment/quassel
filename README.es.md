@@ -89,4 +89,4 @@ Opcional: Tras cada transcripción se envía un POST a la URL:
 
 ## Licencia
 
-MIT
+Uso gratuito, no guardamos datos. El uso profesional está permitido. No se permite revender Quassel. Véase [LICENSE](LICENSE).

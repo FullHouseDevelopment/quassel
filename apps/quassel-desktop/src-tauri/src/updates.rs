@@ -6,22 +6,18 @@ use tauri::{AppHandle, Manager};
 use local_transcribe_core::runtime_updates;
 use local_transcribe_core::LocalTranscribeService;
 
-/// GitLab-Projekt für Quassel-Releases
-const GITLAB_PROJECT_ENCODED: &str = "com-mit-group1%2Fquassel";
+const GITHUB_REPO: &str = "beverton/quassel";
 
 #[derive(Debug)]
-struct GitLabRelease {
+struct GitHubRelease {
     tag: String,
     description: String,
     web_url: String,
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-async fn fetch_latest_gitlab_release() -> Result<GitLabRelease, String> {
-    let url = format!(
-        "https://gitlab.com/api/v4/projects/{}/releases?per_page=1",
-        GITLAB_PROJECT_ENCODED
-    );
+async fn fetch_latest_github_release() -> Result<GitHubRelease, String> {
+    let url = format!("https://api.github.com/repos/{}/releases/latest", GITHUB_REPO);
     let client = reqwest::Client::builder()
         .user_agent("Quassel-Updater")
         .build()
@@ -30,15 +26,11 @@ async fn fetch_latest_gitlab_release() -> Result<GitLabRelease, String> {
         .get(&url)
         .send()
         .await
-        .map_err(|e| format!("GitLab-Release-Abfrage fehlgeschlagen: {}", e))?
+        .map_err(|e| format!("GitHub-Release-Abfrage fehlgeschlagen: {}", e))?
         .json()
         .await
-        .map_err(|e| format!("GitLab-Antwort ungültig: {}", e))?;
-    let first = body
-        .as_array()
-        .and_then(|a| a.first())
-        .ok_or("Kein Release auf GitLab gefunden")?;
-    let tag = first
+        .map_err(|e| format!("GitHub-Antwort ungültig: {}", e))?;
+    let tag = body
         .get("tag_name")
         .and_then(|t| t.as_str())
         .unwrap_or("")
@@ -46,23 +38,17 @@ async fn fetch_latest_gitlab_release() -> Result<GitLabRelease, String> {
     if tag.is_empty() {
         return Err("Release ohne tag_name".into());
     }
-    let description = first
-        .get("description")
+    let description = body
+        .get("body")
         .and_then(|t| t.as_str())
         .unwrap_or("")
         .to_string();
-    let web_url = first
-        .get("_links")
-        .and_then(|l| l.get("self"))
-        .and_then(|s| s.as_str())
+    let web_url = body
+        .get("html_url")
+        .and_then(|t| t.as_str())
         .map(String::from)
-        .unwrap_or_else(|| {
-            format!(
-                "https://gitlab.com/com-mit-group1/quassel/-/releases/{}",
-                tag.trim_start_matches('v')
-            )
-        });
-    Ok(GitLabRelease {
+        .unwrap_or_else(|| format!("https://github.com/{}/releases/tag/{}", GITHUB_REPO, tag));
+    Ok(GitHubRelease {
         tag,
         description,
         web_url,
@@ -136,7 +122,7 @@ pub async fn check_all_updates(
     let engines = engines_update_status(&app).await?;
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let app_json = match fetch_latest_gitlab_release().await {
+    let app_json = match fetch_latest_github_release().await {
         Ok(rel) => {
             let latest = normalize_version_tag(&rel.tag);
             let cur = normalize_version_tag(current);
@@ -147,7 +133,8 @@ pub async fn check_all_updates(
                 "releaseUrl": rel.web_url,
                 "releaseNotes": rel.description,
                 "latestJsonUrl": format!(
-                    "https://gitlab.com/com-mit-group1/quassel/-/releases/permalink/latest/downloads/latest.json"
+                    "https://github.com/{}/releases/latest/download/latest.json",
+                    GITHUB_REPO
                 ),
             })
         }

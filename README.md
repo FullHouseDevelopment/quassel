@@ -1,6 +1,6 @@
 # Quassel (monorepo)
 
-Branch **`feat/local-transcribe-standalone`**: modulare Architektur mit wiederverwendbarem **local-transcribe**. Die Legacy-App **0.2.x** liegt unter [`legacy/quassel-0.2/`](legacy/quassel-0.2/) (entspricht `master`-Layout).
+**Hauptbranch:** [`main`](https://github.com/beverton/quassel) auf GitHub. Modulare Architektur mit **local-transcribe**; Legacy **0.2.x** unter [`legacy/quassel-0.2/`](legacy/quassel-0.2/).
 
 ## Struktur
 
@@ -29,14 +29,15 @@ npm ci
 npm run tauri:dev
 ```
 
-Build-Installer (Windows NSIS):
+**Windows-Installer (Download):** [GitHub Releases](https://github.com/beverton/quassel/releases/latest) (NSIS `Quassel_*_x64-setup.exe`).
+
+Build lokal (NSIS via `scripts\build-release.bat` oder):
 
 ```bash
-npm run tauri:build
-
-Frischen Windows-Installer: `scripts\build-release.bat` (braucht **NSIS**, wird per `ensure-nsis.bat` ggf. per winget installiert). Installer: `target\release\bundle\nsis\Quassel_0.3.0_x64-setup.exe` (**nicht** `legacy\…\0.1.0`).
-# apps/quassel-desktop/src-tauri/target/release/bundle/nsis/*.exe
+npm run tauri:build -w quassel-desktop -- --bundles nsis
 ```
+
+Ergebnis: `target\release\bundle\nsis\Quassel_0.3.2_x64-setup.exe`
 
 ## Anderen Tauri-Apps einbinden
 
@@ -48,9 +49,9 @@ Siehe [`examples/minimal-tauri-host/README.md`](examples/minimal-tauri-host/READ
 
 ## Lizenz
 
-**[PolyForm Noncommercial 1.0.0](LICENSE)** — Quassel ist ein gemeinschaftliches Projekt **ohne Monetarisierungsziel**.
+**[Quassel License](LICENSE)** — kostenlos nutzbar, wir speichern keine Daten.
 
-- **Erlaubt:** private Nutzung, Bildung, Forschung, gemeinnützige Organisationen (kostenlos nutzen, ändern, teilen unter gleichen Bedingungen).
-- **Nicht erlaubt:** kommerzielle Nutzung (Verkauf, kostenpflichtiger SaaS, Einbau in kostenpflichtige Produkte) ohne separate Vereinbarung.
+- **Erlaubt:** private, berufliche und sonstige Nutzung, auch im kommerziellen Kontext.
+- **Nicht erlaubt:** Quassel selbst verkaufen, weiterverkaufen oder als bezahltes Produkt bzw. bezahlten Hosting-Dienst anbieten.
 
 Die Lizenzen von **Drittanbieter-Engines** (z. B. whisper.cpp, Sherpa-ONNX) im Katalog bleiben unverändert und gelten zusätzlich.

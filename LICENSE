@@ -1,89 +1,26 @@
-PolyForm Noncommercial License 1.0.0
-
-https://polyformproject.org/licenses/noncommercial/1.0.0
+Quassel License
 
 Copyright (c) 2025–2026 Quassel Contributors
 
-Acceptance
+Quassel is free to use. You may install and run the software for personal,
+educational, research, nonprofit, and commercial or professional work.
+The licensor does not store your recordings, transcripts, or other content.
 
-In order to get any license under these terms, you must agree
-to them as both strict obligations and conditions to all
-your licenses.
+You may not sell, resell, rent, or otherwise commercially redistribute
+Quassel itself, and you may not offer Quassel as a paid product or paid
+hosted service, without a separate written agreement with the licensor.
 
-Copyright License
+You may copy and share unmodified copies of the software, provided that
+recipients receive this license. Modified versions must keep this notice
+and may not be sold.
 
-The licensor grants you a copyright license for the software
-to do everything you might do with the software that would
-otherwise infringe the licensor's copyright in it for any
-permitted purpose.  However, you may only distribute the
-software or make your changes or new works public if you do
-so as described in Distribution License and Source Availability.
+Third-party engines and libraries listed in the transcription catalog
+(for example whisper.cpp and Sherpa-ONNX) keep their own licenses.
 
-Distribution License
-
-The licensor grants you an additional copyright license to
-distribute copies of the software.  Your license to distribute
-covers publishing or affording others access to copies or to
-products or services you create that use or incorporate copies,
-but not the right to make commercial use of the software through them.
-
-Notices
-
-You must ensure that anyone who gets a copy of any part of the
-software from you also gets a copy of these terms or the URL for
-them above, as well as copies of any plain-text lines beginning
-with Required Notice: that the licensor provided with the software.  For example:
-
-    Required Notice: Copyright Quassel Contributors (PolyForm Noncommercial 1.0.0)
-
-Source Availability
-
-You must make the source of any software you develop that incorporates
-or uses any part of the software publicly available on a network server
-or repository under these terms, or license your software under these terms.
-
-Commercial License
-
-You need a commercial license to use the software commercially.
-Contact the licensor to negotiate one.
-
-Permitted Purposes
-
-A use is permitted if it is primarily for one or more of: noncommercial
-personal, noncommercial educational, or noncommercial research purposes, or
-in the sole interest of and for use by a nonprofit organization or governmental body.
-Your use is not permitted if it is primarily for your or others' commercial
-advantage or monetary compensation.  Your use is not permitted if you operate
-as a for-profit or revenue-generating entity.
-
-For example, personal use for transcription at home, in schools, or by charities
-is permitted.  Selling the software, SaaS hosting for paying customers, or
-bundling it in a paid product without a commercial license is not.
-
-Patent License
-
-The licensor grants you a patent license for the software that covers patent claims
-the licensor can license, or becomes able to license, that you would infringe by
-using the software in a way that would infringe the licensor's copyright in it when
-you first receive it.  This license covers those claims for you to do everything you
-might do with the software that would otherwise infringe those patent claims, but
-only to the extent your copyright license covers those uses, and only if you do not
-distribute the software or make your changes or new works public except as described
-in Source Availability.
-
-This license explicitly does not cover patent claims infringed by your modifications
-or combinations of the software with other work.
-
-Notice
-
-The licensor may publish a new version of this license at any time, but that does
-not change the terms of licenses already granted.
-
-AS IS
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
-INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
-HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -89,9 +89,9 @@ Optional: After each transcription, a POST request is sent to the URL:
 
 ## License
 
-**[PolyForm Noncommercial 1.0.0](LICENSE)** — community project, not monetized.
+**[Quassel License](LICENSE)** — free to use; we store no data.
 
-- **Allowed:** personal, educational, research, and nonprofit use; modify and share under the same terms.
-- **Not allowed:** commercial use (selling the app, paid SaaS, paid bundles) without a separate commercial license.
+- **Allowed:** personal, professional, and other use, including in a commercial context.
+- **Not allowed:** selling, reselling, or offering Quassel itself as a paid product or paid hosted service.
 
 Third-party engine licenses listed in the transcription catalog (e.g. whisper.cpp, Sherpa-ONNX) still apply in addition.

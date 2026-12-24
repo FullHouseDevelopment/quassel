@@ -2,7 +2,7 @@
 name = "tauri-plugin-local-transcribe"
 version = "0.3.0"
 edition = "2021"
-license = "PolyForm-Noncommercial-1.0.0"
+license-file = "../../LICENSE"
 description = "Tauri plugin for local-transcribe-core"
 links = "tauri-plugin-local-transcribe"
 

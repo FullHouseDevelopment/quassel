@@ -89,4 +89,4 @@ Optionnel : après chaque transcription, une requête POST est envoyée à l’U
 
 ## Licence
 
-MIT
+Utilisable gratuitement, nous n’enregistrons aucune donnée. L’usage professionnel est autorisé. La revente de Quassel lui-même est interdite. Voir [LICENSE](LICENSE).

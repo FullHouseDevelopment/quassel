@@ -89,4 +89,4 @@ Optional: Nach jeder Transkription wird ein POST an die URL gesendet:
 
 ## Lizenz
 
-MIT
+Kostenlos nutzbar, wir speichern keine Daten. Nutzung auch im Beruf ist erlaubt. Quassel selbst darf nicht weiterverkauft werden. Siehe [LICENSE](LICENSE).
