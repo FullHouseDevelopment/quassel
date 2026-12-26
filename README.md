@@ -1,6 +1,6 @@
 # Quassel (monorepo)
 
-**Hauptbranch:** [`main`](https://github.com/beverton/quassel) auf GitHub. Modulare Architektur mit **local-transcribe**; Legacy **0.2.x** unter [`legacy/quassel-0.2/`](legacy/quassel-0.2/).
+**Hauptbranch:** [`main`](https://github.com/FullHouseDevelopment/quassel) (Full House). Spiegel: [`beverton/quassel`](https://github.com/beverton/quassel). Modulare Architektur mit **local-transcribe**; Legacy **0.2.x** unter [`legacy/quassel-0.2/`](legacy/quassel-0.2/).
 
 ## Struktur
 
@@ -29,7 +29,7 @@ npm ci
 npm run tauri:dev
 ```
 
-**Windows-Installer (Download):** [GitHub Releases](https://github.com/beverton/quassel/releases/latest) (NSIS `Quassel_*_x64-setup.exe`).
+**Windows-Installer (Download):** [Full House Releases](https://github.com/FullHouseDevelopment/quassel/releases/latest) (NSIS `Quassel_*_x64-setup.exe`).
 
 Build lokal (NSIS via `scripts\build-release.bat` oder):
 

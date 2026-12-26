@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager};
 use local_transcribe_core::runtime_updates;
 use local_transcribe_core::LocalTranscribeService;
 
-const GITHUB_REPO: &str = "beverton/quassel";
+const GITHUB_REPO: &str = "FullHouseDevelopment/quassel";
 
 #[derive(Debug)]
 struct GitHubRelease {

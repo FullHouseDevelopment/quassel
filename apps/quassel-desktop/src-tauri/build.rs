@@ -18,7 +18,7 @@ fn main() {
         "updater": {
           "pubkey": pubkey.trim(),
           "endpoints": [
-            "https://github.com/beverton/quassel/releases/latest/download/latest.json"
+            "https://github.com/FullHouseDevelopment/quassel/releases/latest/download/latest.json"
           ],
           "windows": {
             "installMode": "passive"
