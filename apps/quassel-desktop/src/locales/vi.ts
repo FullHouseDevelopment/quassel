@@ -133,7 +133,13 @@ const vi: typeof de = {
   hotkeyStatus: 'Phím tắt: {hotkey}',
   hotkeyError: 'Lỗi phím tắt: {error}',
   hotkeyReady: 'Sẵn sàng (phím tắt: {hotkey})',
-  hotkeyNotRegistered: 'Sẵn sàng (phím tắt chưa đăng ký)'
+  hotkeyNotRegistered: 'Sẵn sàng (phím tắt chưa đăng ký)',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default vi

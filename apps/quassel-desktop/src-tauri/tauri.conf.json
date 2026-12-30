@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Quassel",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "identifier": "com.quassel.app",
   "build": {
     "frontendDist": "../dist",
@@ -35,6 +35,10 @@
       "icons/icon.ico"
     ],
     "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper",
+        "silent": true
+      },
       "nsis": {
         "installerIcon": "icons/icon.ico",
         "installerHooks": "./windows/hooks.nsh"

@@ -133,7 +133,13 @@ const id: typeof de = {
   hotkeyStatus: 'Pintasan: {hotkey}',
   hotkeyError: 'Kesalahan pintasan: {error}',
   hotkeyReady: 'Siap (pintasan: {hotkey})',
-  hotkeyNotRegistered: 'Siap (pintasan tidak terdaftar)'
+  hotkeyNotRegistered: 'Siap (pintasan tidak terdaftar)',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default id

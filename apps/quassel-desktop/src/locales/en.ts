@@ -133,7 +133,13 @@ const en: typeof de = {
   hotkeyStatus: 'Hotkey: {hotkey}',
   hotkeyError: 'Hotkey error: {error}',
   hotkeyReady: 'Ready (Hotkey: {hotkey})',
-  hotkeyNotRegistered: 'Ready (hotkey not registered)'
+  hotkeyNotRegistered: 'Ready (hotkey not registered)',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default en

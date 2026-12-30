@@ -18,6 +18,75 @@ fn needs_conversion(path: &str) -> bool {
     local_transcribe_core::audio::needs_transcription_prep(path)
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn recording_path_allowed(app: &AppHandle, path_canon: &Path) -> Result<bool, String> {
+    let temp = std::env::temp_dir().canonicalize().map_err(|e| e.to_string())?;
+    if path_canon.starts_with(&temp) {
+        return Ok(true);
+    }
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let data = data.canonicalize().map_err(|e| e.to_string())?;
+    if path_canon.starts_with(&data) {
+        return Ok(true);
+    }
+    let local = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?;
+    let local = local.canonicalize().map_err(|e| e.to_string())?;
+    if path_canon.starts_with(&local) {
+        return Ok(true);
+    }
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let cache = cache.canonicalize().map_err(|e| e.to_string())?;
+    Ok(path_canon.starts_with(&cache))
+}
+
+/// Beim Start: verwaiste Mikrofon-WAVs und ffmpeg-Temp-Dateien entfernen (nach Crash/Abbruch).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub async fn cleanup_orphan_recording_artifacts(app: AppHandle) {
+    let mut removed = 0u32;
+
+    if let Ok(dir) = app.path().app_data_dir() {
+        let mic_dir = dir.join("tauri-plugin-mic-recorder");
+        if mic_dir.is_dir() {
+            if let Ok(mut entries) = tokio::fs::read_dir(&mic_dir).await {
+                while let Ok(Some(entry)) = entries.next_entry().await {
+                    let path = entry.path();
+                    if path.extension().and_then(|e| e.to_str()) != Some("wav") {
+                        continue;
+                    }
+                    match tokio::fs::remove_file(&path).await {
+                        Ok(()) => removed += 1,
+                        Err(e) => log::warn!("Aufnahme nicht gelöscht {}: {}", path.display(), e),
+                    }
+                }
+            }
+        }
+    }
+
+    let temp = std::env::temp_dir();
+    if let Ok(mut entries) = tokio::fs::read_dir(&temp).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if !name.starts_with("quassel_convert_") || !name.ends_with(".wav") {
+                continue;
+            }
+            let path = entry.path();
+            if tokio::fs::remove_file(&path).await.is_ok() {
+                removed += 1;
+            }
+        }
+    }
+
+    if removed > 0 {
+        log::info!("Aufräumen: {} verwaiste Aufnahme-/Temp-Dateien entfernt", removed);
+    }
+}
+
 /// Beendet den Prozess sofort (ohne auf die Webview zu warten).
 #[tauri::command]
 pub fn quit_app() {
@@ -34,25 +103,7 @@ pub async fn remove_recording_file_if_safe(app: AppHandle, path: String) -> Resu
     }
     let path_canon = p.canonicalize().map_err(|e| e.to_string())?;
 
-    let temp = std::env::temp_dir().canonicalize().map_err(|e| e.to_string())?;
-    let in_temp = path_canon.starts_with(&temp);
-
-    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let data = data.canonicalize().map_err(|e| e.to_string())?;
-    let in_data = path_canon.starts_with(&data);
-
-    let local = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| e.to_string())?;
-    let local = local.canonicalize().map_err(|e| e.to_string())?;
-    let in_local = path_canon.starts_with(&local);
-
-    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
-    let cache = cache.canonicalize().map_err(|e| e.to_string())?;
-    let in_cache = path_canon.starts_with(&cache);
-
-    if !(in_temp || in_data || in_local || in_cache) {
+    if !recording_path_allowed(&app, &path_canon)? {
         return Err("Löschen nur für temporäre Aufnahmen erlaubt".into());
     }
     tokio::fs::remove_file(&path_canon)
@@ -222,6 +273,18 @@ async fn transcribe_audio_core(
     }
 
     Ok(text)
+}
+
+/// Textdatei schreiben (z. B. nach Speichern-Dialog für Sitzungsprotokoll).
+#[tauri::command]
+pub async fn write_text_file(path: String, contents: String) -> Result<(), String> {
+    let p = PathBuf::from(path.trim());
+    if !p.is_absolute() {
+        return Err("Pfad nicht absolut".into());
+    }
+    tokio::fs::write(&p, contents.as_bytes())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// ffmpeg installiert (App-Ordner oder PATH).

@@ -49,6 +49,13 @@ import { register, unregister } from '@tauri-apps/plugin-global-shortcut'
 import { startRecording, stopRecording } from 'tauri-plugin-mic-recorder-api'
 import { Store } from '@tauri-apps/plugin-store'
 import {
+  appendProtocolSegment,
+  appendProtocolTranslationTail,
+  formatProtocolText,
+  protocolHasContent
+} from './protocol'
+import { promptSaveProtocolOnQuit, saveProtocolToFile } from './protocol-save'
+import {
   TRANSLATION_LANGUAGES,
   detectTranslationLanguage,
   ensureTranslator,
@@ -200,7 +207,10 @@ function applyLocale(locale: Locale) {
   })
   document.querySelectorAll<HTMLElement>('[data-i18n-placeholder]').forEach((el) => {
     const key = el.getAttribute('data-i18n-placeholder')
-    if (key && el instanceof HTMLInputElement) el.placeholder = t(locale, key)
+    if (!key) return
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      el.placeholder = t(locale, key)
+    }
   })
   document.querySelectorAll<HTMLElement>('[data-i18n-opt]').forEach((el) => {
     const key = el.getAttribute('data-i18n-opt')
@@ -209,10 +219,25 @@ function applyLocale(locale: Locale) {
   document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((el) => {
     const key = el.getAttribute('data-i18n-title')
     if (key) {
-      el.setAttribute('title', t(locale, key))
-      if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', t(locale, key))
+      const label = t(locale, key)
+      el.setAttribute('title', label)
+      if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', label)
     }
   })
+  if (resultDisplayMode === 'last') {
+    if (resultEl.classList.contains('empty') && isKnownMessage(resultEl.textContent, 'resultEmpty')) {
+      resultEl.textContent = t(locale, 'resultEmpty')
+    }
+    if (
+      translationResultEl.classList.contains('empty') &&
+      isKnownMessage(translationResultEl.textContent, 'translationEmpty')
+    ) {
+      translationResultEl.textContent = t(locale, 'translationEmpty')
+    }
+  } else {
+    renderProtocolView()
+  }
+  syncProtocolSaveButton()
   const settingsClose = document.getElementById('settings-close')
   if (settingsClose) {
     settingsClose.setAttribute('title', t(locale, 'close'))
@@ -220,15 +245,6 @@ function applyLocale(locale: Locale) {
   }
   if (isKnownMessage(statusEl.textContent, 'ready')) {
     statusEl.textContent = t(locale, 'ready')
-  }
-  if (resultEl.classList.contains('empty') && isKnownMessage(resultEl.textContent, 'resultEmpty')) {
-    resultEl.textContent = t(locale, 'resultEmpty')
-  }
-  if (
-    translationResultEl.classList.contains('empty') &&
-    isKnownMessage(translationResultEl.textContent, 'translationEmpty')
-  ) {
-    translationResultEl.textContent = t(locale, 'translationEmpty')
   }
   updateWhisperButtons()
   applyHotkeyDetectButtonLabel()
@@ -253,6 +269,10 @@ let translationLoadRunning = false
 let translationBusy = false
 let translateEnabled = false
 let translationRunId = 0
+type ResultDisplayMode = 'last' | 'protocol'
+let resultDisplayMode: ResultDisplayMode = 'last'
+let lastSegmentOriginal = ''
+let lastSegmentTranslation = ''
 let splitSizeBefore: { width: number; height: number } | null = null
 const SPLIT_MIN_WIDTH = 1100
 
@@ -281,6 +301,10 @@ function resetRecordButton(): void {
 const statusEl = document.getElementById('status')!
 const resultEl = document.getElementById('result')!
 const translationResultEl = document.getElementById('translation-result')!
+const viewLastBtn = document.getElementById('view-last-btn') as HTMLButtonElement
+const viewProtocolBtn = document.getElementById('view-protocol-btn') as HTMLButtonElement
+const saveProtocolBtn = document.getElementById('save-protocol-btn') as HTMLButtonElement
+const originalPaneTitleEl = document.querySelector('#original-header .pane-title') as HTMLElement
 const translationPaneEl = document.getElementById('translation-pane')!
 const originalHeaderEl = document.getElementById('original-header')!
 const translateBtn = document.getElementById('translate-btn') as HTMLButtonElement
@@ -666,31 +690,84 @@ async function applyTranslationIfNeeded(
   return translated
 }
 
-function setResult(text: string) {
-  resultEl.textContent = text || t(getLocale(), 'resultEmpty')
+function syncProtocolSaveButton() {
+  saveProtocolBtn.disabled = !protocolHasContent()
+}
+
+function renderLastSegmentView() {
+  if (originalPaneTitleEl) {
+    originalPaneTitleEl.textContent = t(getLocale(), 'originalLabel')
+  }
+  injectTranslationBtn.classList.remove('hidden')
+  if (translateEnabled) {
+    translationPaneEl.classList.remove('hidden')
+    originalHeaderEl.classList.remove('hidden')
+  }
+  setResult(lastSegmentOriginal)
+  setTranslationResult(lastSegmentTranslation)
+}
+
+function renderProtocolView() {
+  if (originalPaneTitleEl) {
+    originalPaneTitleEl.textContent = t(getLocale(), 'viewProtocol')
+  }
+  translationPaneEl.classList.add('hidden')
+  originalHeaderEl.classList.remove('hidden')
+  injectTranslationBtn.classList.add('hidden')
+  const text = formatProtocolText(true)
+  resultEl.textContent = text || t(getLocale(), 'protocolEmpty')
   resultEl.classList.toggle('empty', !text)
   injectBtn.disabled = !text
+}
+
+function setResultDisplayMode(mode: ResultDisplayMode) {
+  resultDisplayMode = mode
+  viewLastBtn.classList.toggle('active', mode === 'last')
+  viewProtocolBtn.classList.toggle('active', mode === 'protocol')
+  if (mode === 'protocol') {
+    void resizeForSplit(false)
+    renderProtocolView()
+  } else {
+    renderLastSegmentView()
+    if (translateEnabled) void resizeForSplit(true)
+  }
+}
+
+function injectableMainText(): string {
+  if (resultDisplayMode === 'protocol') {
+    return formatProtocolText(true)
+  }
+  return getOriginalText()
+}
+
+function setResult(text: string) {
+  const trimmed = text.trim()
+  resultEl.textContent = trimmed || t(getLocale(), 'resultEmpty')
+  resultEl.classList.toggle('empty', !trimmed)
+  const injectOk =
+    resultDisplayMode === 'protocol' ? Boolean(formatProtocolText(true)) : Boolean(trimmed)
+  injectBtn.disabled = !injectOk
   updateTranslateButton()
 }
 
 function getOriginalText(): string {
-  return resultHasTranscript() ? (resultEl.textContent ?? '').trim() : ''
+  return lastSegmentOriginal.trim()
 }
 
 function resultHasTranscript(): boolean {
-  const cur = (resultEl.textContent ?? '').trim()
-  return cur.length > 0 && !isKnownMessage(cur, 'resultEmpty')
+  const cur = getOriginalText()
+  return cur.length > 0
 }
 
-function translationHasText(): boolean {
-  const cur = (translationResultEl.textContent ?? '').trim()
-  return cur.length > 0 && !isKnownMessage(cur, 'translationEmpty')
+function getTranslationText(): string {
+  return lastSegmentTranslation.trim()
 }
 
 function setTranslationResult(text: string) {
-  translationResultEl.textContent = text || t(getLocale(), 'translationEmpty')
-  translationResultEl.classList.toggle('empty', !text)
-  injectTranslationBtn.disabled = !text
+  const trimmed = text.trim()
+  translationResultEl.textContent = trimmed || t(getLocale(), 'translationEmpty')
+  translationResultEl.classList.toggle('empty', !trimmed)
+  injectTranslationBtn.disabled = !trimmed
 }
 
 function clearTranslationResult() {
@@ -756,9 +833,16 @@ async function closeTranslationSplit() {
   await resizeForSplit(false)
 }
 
-function appendTranslationResult(chunk: string, append: boolean) {
-  const existing = append && translationHasText() ? (translationResultEl.textContent ?? '').trim() : ''
-  setTranslationResult(existing ? `${existing} ${chunk}`.trim() : chunk)
+function showLastTranscription(original: string, translation?: string) {
+  lastSegmentOriginal = original.trim()
+  lastSegmentTranslation = translation?.trim() ?? ''
+  syncProtocolSaveButton()
+  if (resultDisplayMode === 'protocol') {
+    renderProtocolView()
+    return
+  }
+  setResult(lastSegmentOriginal)
+  setTranslationResult(lastSegmentTranslation)
 }
 
 async function translateCurrentText() {
@@ -920,8 +1004,6 @@ async function doTranscribe(
   deleteRecordingAfter = false,
   flushTranslation = true
 ): Promise<string> {
-  if (!(await ensureWhisperReady())) return ''
-  if (!assertTranslationReady()) return ''
   setStatus(t(getLocale(), 'transcribing'))
   const transcribeMeta =
     config.transcription_mode === 'local'
@@ -941,6 +1023,8 @@ async function doTranscribe(
         }
   console.info('[Quassel] Transkription start', transcribeMeta)
   try {
+    if (!(await ensureWhisperReady())) return ''
+    if (!assertTranslationReady()) return ''
     let text: string
     if (config.transcription_mode === 'local') {
       syncLocalSelectionFromConfig()
@@ -961,27 +1045,26 @@ async function doTranscribe(
       zeichen: text.length,
       vorschau: text.length ? text.slice(0, 120) : ''
     })
-    if (!append) {
-      translationSourceBuffer = ''
-      clearTranslationResult()
-    }
-    const originalExisting = append ? getOriginalText() : ''
-    const originalCombined = originalExisting ? `${originalExisting} ${text}`.trim() : text.trim()
-    setResult(originalCombined)
-
     let insertText = text.trim()
+    let translatedChunk: string | undefined
     if (translationActive()) {
-      const translatedChunk = await applyTranslationIfNeeded(text, flushTranslation)
-      if (translatedChunk) {
+      const translated = await applyTranslationIfNeeded(text, flushTranslation)
+      if (translated) {
+        translatedChunk = translated
+        if (resultDisplayMode === 'protocol') setResultDisplayMode('last')
         await openTranslationSplit()
-        appendTranslationResult(translatedChunk, append)
-        insertText = translatedChunk
+        insertText = translated
       } else if (translationSourceBuffer) {
         await openTranslationSplit()
         setStatus(t(getLocale(), 'translationPending'))
         return ''
       }
     }
+    if (!append) {
+      translationSourceBuffer = ''
+    }
+    appendProtocolSegment(text, translatedChunk)
+    showLastTranscription(text, translatedChunk)
     setStatus(t(getLocale(), append ? 'segmentDone' : 'done'))
     if (config.direct_insert && insertText) {
       try {
@@ -1029,8 +1112,13 @@ async function handleStartRecording() {
     recordBtn.textContent = t(getLocale(), 'stop')
     const mode = config.recording_mode || 'toggle'
     if (mode === 'continuous') {
-      setResult('')
-      clearTranslationResult()
+      lastSegmentOriginal = ''
+      lastSegmentTranslation = ''
+      if (resultDisplayMode === 'protocol') renderProtocolView()
+      else {
+        setResult('')
+        clearTranslationResult()
+      }
       setStatus(t(getLocale(), 'continuousRecording'))
       continuousIntervalId = setInterval(async () => {
         if (!isRecording || continuousSegmentBusy || stopRecordingInFlight) return
@@ -1077,8 +1165,17 @@ async function handleStopRecording() {
     } else if (translationActive() && translationSourceBuffer) {
       const flushed = await applyTranslationIfNeeded('', true)
       if (flushed) {
-        await openTranslationSplit()
-        appendTranslationResult(flushed, true)
+        appendProtocolTranslationTail(flushed)
+        lastSegmentTranslation = lastSegmentTranslation
+          ? `${lastSegmentTranslation} ${flushed}`.trim()
+          : flushed.trim()
+        syncProtocolSaveButton()
+        if (resultDisplayMode === 'protocol') {
+          renderProtocolView()
+        } else {
+          await openTranslationSplit()
+          setTranslationResult(lastSegmentTranslation)
+        }
         if (config.direct_insert) {
           await writeText(flushed)
           await invoke('inject_text', { text: flushed })
@@ -1483,15 +1580,26 @@ async function injectPlainText(text: string, okStatus: string) {
 }
 
 injectBtn.addEventListener('click', async () => {
-  const text = getOriginalText()
+  const text = injectableMainText()
   if (!text) return
   await injectPlainText(text, t(getLocale(), 'textInserted'))
 })
 
 injectTranslationBtn.addEventListener('click', async () => {
-  if (!translationHasText()) return
-  const text = (translationResultEl.textContent ?? '').trim()
+  const text = getTranslationText()
+  if (!text) return
   await injectPlainText(text, t(getLocale(), 'injectTranslation'))
+})
+
+viewLastBtn.addEventListener('click', () => setResultDisplayMode('last'))
+viewProtocolBtn.addEventListener('click', () => setResultDisplayMode('protocol'))
+saveProtocolBtn.addEventListener('click', () => {
+  void (async () => {
+    const locale = getLocale()
+    if (await saveProtocolToFile(locale)) {
+      setStatus(t(locale, 'protocolSaved'))
+    }
+  })()
 })
 
 translateBtn.addEventListener('click', () => {
@@ -1746,16 +1854,20 @@ translationInstallBtn.addEventListener('click', () => {
 translationReloadBtn.addEventListener('click', () => {
   void reloadTranslationModel()
 })
-function requestQuitApp(): void {
+async function requestQuitApp(): Promise<void> {
   if (!isTauri()) {
     window.close()
     return
   }
-  void invoke('quit_app')
+  const locale = getLocale()
+  const outcome = await promptSaveProtocolOnQuit(locale)
+  if (outcome === 'cancelled') return
+  if (outcome === 'saved') setStatus(t(locale, 'protocolSaved'))
+  await invoke('quit_app')
 }
 
 quitAppBtn.addEventListener('click', () => {
-  requestQuitApp()
+  void requestQuitApp()
 })
 if (themeSelect) themeSelect.addEventListener('change', () => applyAndSaveSettings())
 if (localeSelect) localeSelect.addEventListener('change', () => applyAndSaveSettings())
@@ -1768,6 +1880,9 @@ async function init() {
   }
   listen('local-transcribe://progress', onLtProgress).catch(() => {})
   listen('whisper-download-progress', onLtProgress).catch(() => {})
+  listen('quassel://request-quit', () => {
+    void requestQuitApp()
+  }).catch(() => {})
   try {
     store = await Store.load('quassel-config.json')
     config = await loadConfig()
@@ -1843,6 +1958,8 @@ async function init() {
   void runUpdatesCheck(false)
 
   await registerAppHotkey()
+  setResultDisplayMode('last')
+  syncProtocolSaveButton()
   setResult('')
 }
 

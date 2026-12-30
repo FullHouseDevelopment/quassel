@@ -1,19 +1,11 @@
-; Quassel bleibt nach Schließen oft nur im Tray — vor Install/Deinstall sauber beenden,
-; damit kein zweites Fenster und kein hängender Prozess die App-Daten sperrt.
-
-!macro _quassel_kill_running
-  DetailPrint "Beende laufende Quassel-Prozesse..."
-  nsExec::ExecToLog 'taskkill /F /T /IM Quassel.exe'
-  Pop $0
-  nsExec::ExecToLog 'taskkill /F /T /IM quassel-desktop.exe'
-  Pop $0
-  Sleep 800
-!macroend
-
-!macro NSIS_HOOK_PREINSTALL
-  !insertmacro _quassel_kill_running
-!macroend
+; Nur vor Deinstallation: Tray-Instanzen sanft beenden.
+; Installation/Update: Tauri Restart Manager (CheckIfAppIsRunning) — kein taskkill /T.
 
 !macro NSIS_HOOK_PREUNINSTALL
-  !insertmacro _quassel_kill_running
+  DetailPrint "Beende laufende Quassel-Prozesse (falls vorhanden)..."
+  nsis_tauri_utils::KillProcessCurrentUser "Quassel.exe"
+  Pop $0
+  nsis_tauri_utils::KillProcessCurrentUser "quassel-desktop.exe"
+  Pop $0
+  Sleep 500
 !macroend

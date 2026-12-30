@@ -133,7 +133,13 @@ const ru: typeof de = {
   hotkeyStatus: 'Горячая клавиша: {hotkey}',
   hotkeyError: 'Ошибка горячей клавиши: {error}',
   hotkeyReady: 'Готово (горячая клавиша: {hotkey})',
-  hotkeyNotRegistered: 'Готово (горячая клавиша не зарегистрирована)'
+  hotkeyNotRegistered: 'Готово (горячая клавиша не зарегистрирована)',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default ru

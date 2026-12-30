@@ -133,7 +133,13 @@ const nl: typeof de = {
   hotkeyStatus: 'Sneltoets: {hotkey}',
   hotkeyError: 'Sneltoetsfout: {error}',
   hotkeyReady: 'Gereed (sneltoets: {hotkey})',
-  hotkeyNotRegistered: 'Gereed (sneltoets niet geregistreerd)'
+  hotkeyNotRegistered: 'Gereed (sneltoets niet geregistreerd)',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default nl

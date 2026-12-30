@@ -9,7 +9,7 @@
 #
 # 3. CI/Release-Build:
 #    - TAURI_SIGNING_PRIVATE_KEY (Pfad oder Inhalt der .key)
-#    - bundle.createUpdaterArtifacts: true (bereits aktiv)
+#    - bundle.createUpdaterArtifacts: false (ein NSIS-Installer, WebView2 eingebettet)
 #    - latest.json + signierte Artefakte als GitLab-Release-Assets hochladen
 #      (Endpoint: .../releases/permalink/latest/downloads/latest.json)
 #

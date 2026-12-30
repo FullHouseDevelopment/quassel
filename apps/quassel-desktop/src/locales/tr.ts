@@ -133,7 +133,13 @@ const tr: typeof de = {
   hotkeyStatus: 'Kısayol: {hotkey}',
   hotkeyError: 'Kısayol hatası: {error}',
   hotkeyReady: 'Hazır (kısayol: {hotkey})',
-  hotkeyNotRegistered: 'Hazır (kısayol kaydedilmedi)'
+  hotkeyNotRegistered: 'Hazır (kısayol kaydedilmedi)',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default tr

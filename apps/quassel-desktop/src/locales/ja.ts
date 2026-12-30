@@ -133,7 +133,13 @@ const ja: typeof de = {
   hotkeyStatus: 'ホットキー: {hotkey}',
   hotkeyError: 'ホットキーエラー: {error}',
   hotkeyReady: '準備完了（ホットキー: {hotkey}）',
-  hotkeyNotRegistered: '準備完了（ホットキー未登録）'
+  hotkeyNotRegistered: '準備完了（ホットキー未登録）',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default ja

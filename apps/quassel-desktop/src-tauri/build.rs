@@ -26,7 +26,14 @@ fn main() {
         }
       },
       "bundle": {
-        "createUpdaterArtifacts": true
+        // Ein Installer (embed WebView2) — kein separates Updater-NSIS mit Online-WebView2-Download.
+        "createUpdaterArtifacts": false,
+        "windows": {
+          "webviewInstallMode": {
+            "type": "embedBootstrapper",
+            "silent": true
+          }
+        }
       }
     });
     std::env::set_var("TAURI_CONFIG", patch.to_string());

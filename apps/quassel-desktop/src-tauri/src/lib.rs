@@ -77,6 +77,7 @@ pub fn run() {
       commands::remove_recording_file_if_safe,
       commands::check_ffmpeg,
       commands::quit_app,
+      commands::write_text_file,
       updates::check_all_updates,
       updates::open_external_url,
     ])
@@ -91,6 +92,14 @@ pub fn run() {
       tauri::async_runtime::spawn(async move {
         run_server(9876, last_result_clone).await;
       });
+
+      #[cfg(not(any(target_os = "android", target_os = "ios")))]
+      {
+        let app_handle = app.handle().clone();
+        tauri::async_runtime::spawn(async move {
+          commands::cleanup_orphan_recording_artifacts(app_handle).await;
+        });
+      }
 
       #[cfg(windows)]
       apply_quassel_window_icon(app);

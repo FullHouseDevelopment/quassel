@@ -132,7 +132,13 @@ const de = {
   hotkeyStatus: 'Hotkey: {hotkey}',
   hotkeyError: 'Hotkey-Fehler: {error}',
   hotkeyReady: 'Bereit (Hotkey: {hotkey})',
-  hotkeyNotRegistered: 'Bereit (Hotkey nicht registriert)'
+  hotkeyNotRegistered: 'Bereit (Hotkey nicht registriert)',
+  viewLast: 'Letzte',
+  viewProtocol: 'Protokoll',
+  saveProtocol: 'Protokoll speichern',
+  protocolEmpty: '(Kein Protokoll)',
+  quitSaveProtocolMessage: 'Es gibt ein Sitzungsprotokoll. Jetzt als Datei speichern?',
+  protocolSaved: 'Protokoll gespeichert'
 }
 
 export default de

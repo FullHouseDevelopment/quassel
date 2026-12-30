@@ -131,7 +131,13 @@ const ko: typeof de = {
   hotkeyStatus: '단축키: {hotkey}',
   hotkeyError: '단축키 오류: {error}',
   hotkeyReady: '준비됨(단축키: {hotkey})',
-  hotkeyNotRegistered: '준비됨(단축키 미등록)'
+  hotkeyNotRegistered: '준비됨(단축키 미등록)',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default ko

@@ -133,7 +133,13 @@ const pt: typeof de = {
   hotkeyStatus: 'Atalho: {hotkey}',
   hotkeyError: 'Erro de atalho: {error}',
   hotkeyReady: 'Pronto (atalho: {hotkey})',
-  hotkeyNotRegistered: 'Pronto (atalho não registrado)'
+  hotkeyNotRegistered: 'Pronto (atalho não registrado)',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default pt

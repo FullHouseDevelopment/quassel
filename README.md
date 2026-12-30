@@ -37,7 +37,7 @@ Build lokal (NSIS via `scripts\build-release.bat` oder):
 npm run tauri:build -w quassel-desktop -- --bundles nsis
 ```
 
-Ergebnis: `target\release\bundle\nsis\Quassel_0.3.5_x64-setup.exe`
+Ergebnis: `target\release\bundle\nsis\Quassel_<version>_x64-setup.exe` (z. B. `Quassel_0.3.6_x64-setup.exe`)
 
 ## Anderen Tauri-Apps einbinden
 

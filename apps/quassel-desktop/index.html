@@ -36,10 +36,12 @@
         </div>
       </div>
     </div>
-    <div id="app">
-      <header>
-        <img src="/logo.png" alt="Quassel" class="logo" width="40" height="40" />
-        <h1>Quassel</h1>
+    <div id="app" class="app">
+      <header class="app-header">
+        <h1 class="brand">
+          <img src="/logo.png" alt="" class="app-logo" width="44" height="44" />
+          <span class="app-title">Quassel</span>
+        </h1>
         <label class="toggle-row header-toggle">
           <input id="direct-insert" type="checkbox" />
           <span data-i18n="directInsert">Direkt einfügen</span>
@@ -48,8 +50,8 @@
         <button id="settings-btn" type="button" data-i18n="settings">Einstellungen</button>
       </header>
 
-      <main>
-        <div class="actions">
+      <main class="workspace">
+        <div class="actions panel-toolbar">
           <button id="record-btn" type="button" data-i18n="record">Aufnahme</button>
           <button id="file-btn" type="button" data-i18n="fileTranscribe">Datei transkribieren</button>
         </div>
@@ -58,13 +60,18 @@
           <div class="download-progress-bar"><div id="main-translation-progress-fill" class="progress-fill"></div></div>
           <span id="main-translation-progress-text" class="download-progress-text"></span>
         </div>
+        <div id="result-view-bar" class="result-view-bar">
+          <button id="view-last-btn" type="button" class="view-mode-btn active" data-i18n="viewLast">Letzte</button>
+          <button id="view-protocol-btn" type="button" class="view-mode-btn" data-i18n="viewProtocol">Protokoll</button>
+          <button id="save-protocol-btn" type="button" class="download-btn" data-i18n="saveProtocol" disabled>Protokoll speichern</button>
+        </div>
         <div id="result-split" class="result-split">
           <section class="result-pane">
             <div id="original-header" class="result-pane-header hidden">
               <span class="pane-title" data-i18n="originalLabel">Original</span>
             </div>
             <div class="result-box">
-              <p id="result" class="result empty">(Leer)</p>
+              <p id="result" class="result empty" data-i18n="resultEmpty" contenteditable="false">(Leer)</p>
             </div>
           </section>
           <section id="translation-pane" class="result-pane hidden">
@@ -76,7 +83,12 @@
               <button id="translation-close" type="button" data-i18n-title="close" title="Schließen" aria-label="Schließen">×</button>
             </div>
             <div class="result-box">
-              <p id="translation-result" class="result empty">Noch keine Übersetzung</p>
+              <p
+                id="translation-result"
+                class="result empty"
+                data-i18n="translationEmpty"
+                contenteditable="false"
+              >Noch keine Übersetzung</p>
             </div>
             <button id="inject-translation-btn" type="button" class="inject-secondary" disabled data-i18n="injectTranslation">Übersetzung einfügen</button>
           </section>

@@ -133,7 +133,13 @@ const it: typeof de = {
   hotkeyStatus: 'Scorciatoia: {hotkey}',
   hotkeyError: 'Errore scorciatoia: {error}',
   hotkeyReady: 'Pronto (scorciatoia: {hotkey})',
-  hotkeyNotRegistered: 'Pronto (scorciatoia non registrata)'
+  hotkeyNotRegistered: 'Pronto (scorciatoia non registrata)',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default it

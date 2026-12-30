@@ -2,8 +2,10 @@
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    App, AppHandle, Manager, Runtime, Window, WindowEvent,
+    App, AppHandle, Emitter, Manager, Runtime, Window, WindowEvent,
 };
+
+pub const EVENT_REQUEST_QUIT: &str = "quassel://request-quit";
 
 pub const TRAY_ID: &str = "main-tray";
 const MENU_SHOW: &str = "tray-show";
@@ -13,6 +15,11 @@ const MENU_QUIT: &str = "tray-quit";
 pub fn force_quit() {
     log::info!("Quassel wird beendet");
     std::process::exit(0);
+}
+
+pub fn request_quit_from_ui<R: Runtime>(app: &AppHandle<R>) {
+    show_main_window(app);
+    let _ = app.emit(EVENT_REQUEST_QUIT, ());
 }
 
 #[cfg(windows)]
@@ -45,7 +52,7 @@ pub fn setup_tray<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
         .on_menu_event(|_app, event| match event.id.as_ref() {
             MENU_SHOW => show_main_window(_app),
             MENU_QUIT => {
-                std::thread::spawn(force_quit);
+                request_quit_from_ui(_app);
             }
             _ => {}
         })
@@ -87,7 +94,8 @@ pub fn on_main_window_event(window: &Window, event: &WindowEvent) {
     }
     if let WindowEvent::CloseRequested { api, .. } = event {
         if close_button_means_quit() {
-            force_quit();
+            request_quit_from_ui(window.app_handle());
+            api.prevent_close();
             return;
         }
         let _ = window.hide();

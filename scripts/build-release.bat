@@ -60,6 +60,9 @@ if "%FOUND%"=="0" (
   exit /b 1
 )
 
+call "%~dp0verify-installer-nsis.bat"
+if errorlevel 1 exit /b 1
+
 echo.
 echo Diese setup.exe an Freunde geben. In der App: Einstellungen -^> App-Version pruefen.
 exit /b 0

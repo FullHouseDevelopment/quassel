@@ -131,7 +131,13 @@ const zh: typeof de = {
   hotkeyStatus: '快捷键：{hotkey}',
   hotkeyError: '快捷键错误：{error}',
   hotkeyReady: '就绪（快捷键：{hotkey}）',
-  hotkeyNotRegistered: '就绪（快捷键未注册）'
+  hotkeyNotRegistered: '就绪（快捷键未注册）',
+  viewLast: 'Latest',
+  viewProtocol: 'Protocol',
+  saveProtocol: 'Save protocol',
+  protocolEmpty: '(No protocol)',
+  quitSaveProtocolMessage: 'There is a session protocol. Save it to a file now?',
+  protocolSaved: 'Protocol saved'
 }
 
 export default zh
